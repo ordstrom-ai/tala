@@ -3,6 +3,10 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD: add an experimental XML V2 source front end with named plan definitions,
+  ordered goal candidates, reference validation, and source-located diagnostics.
+  It returns non-executable source data; V1 loading is unchanged. Ontology
+  synthesis and DME integration are not included.
 - Interaction testing: add `IncrementalTDMClient` and the
   `incremental_speech_content` test-case entry for scripted hypothesis updates,
   utterance finalization, and acknowledgement timing before the normal TDM turn.
