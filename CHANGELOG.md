@@ -10,6 +10,9 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   warnings. No service calls, executable plans, or loader changes are added.
 - DDD: reject legacy `superaction` and `is-super-domain` metadata in XML V2
   with source-located migration guidance. V1 behavior is unchanged.
+- DDD: compile explicit XML V2 service contracts into a Tala service interface
+  using the synthesized ontology. Report invalid bindings at their source
+  locations without contacting endpoints or changing service execution.
 
 ## [31.15.0] - 2026-11-29
 - Utilities: add `tala.utils.output_generation_protocol` with versioned
