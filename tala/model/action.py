@@ -1,10 +1,15 @@
 import re
+
 from tala.model.semantic_object import OntologySpecificSemanticObject
 from tala.utils.as_semantic_expression import AsSemanticExpressionMixin
 
 TOP = "top"
 UP = "up"
 HOW = "how"
+
+
+def has_valid_action_name_prefix(name: str) -> bool:
+    return re.match(r'[\w_\-]+', name) is not None
 
 
 class Action(OntologySpecificSemanticObject, AsSemanticExpressionMixin):
@@ -15,7 +20,7 @@ class Action(OntologySpecificSemanticObject, AsSemanticExpressionMixin):
     def __init__(self, value, ontology_name):
         OntologySpecificSemanticObject.__init__(self, ontology_name)
         try:
-            assert re.match(r'[\w_\-]+', value), f"action name '{value}' contains illegal characters."
+            assert has_valid_action_name_prefix(value), f"action name '{value}' contains illegal characters."
         except TypeError:
             raise Exception(f"Expected a string as action name, got '{value}'")
 

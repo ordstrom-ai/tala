@@ -1,3 +1,4 @@
+from base64 import urlsafe_b64encode
 import hashlib
 import json
 
@@ -123,6 +124,7 @@ class Plan(Stack, SemanticObject):
         superactions=None,
         unrestricted_accommodation=None,
         on_completion=None,
+        plan_id=None,
     ):
         if goal is None:
             plan_obj = JSONAPIObject("tala.model.plan", self.json_api_id)
@@ -131,7 +133,12 @@ class Plan(Stack, SemanticObject):
             return plan_obj.as_dict
 
         def get_id():
-            return f"{goal.ontology_name}:{goal.type_}:{goal.content}"
+            if plan_id is None:
+                return f"{goal.ontology_name}:{goal.type_}:{goal.content}"
+            identity = (goal.ontology_name, goal.type_, goal.target, str(goal.content), plan_id)
+            encoded = urlsafe_b64encode(json.dumps(identity, separators=(",", ":")).encode("ascii"))
+            # Legacy plan IDs always contain colons; this format cannot overlap them.
+            return "named-plan-" + encoded.decode("ascii")
 
         dict_ = {
             "data": {
@@ -155,6 +162,8 @@ class Plan(Stack, SemanticObject):
         }
 
         obj = JSONAPIObject.create_from_dict(dict_)
+        if plan_id is not None:
+            obj.add_attribute("plan_id", plan_id)
         if preferred is True:
             obj.add_attribute("preferred", True)
         elif preferred:
