@@ -199,13 +199,39 @@ partial interface. Duplicate parameters and failure reasons report both source
 locations. No service calls are made, and endpoints are not contacted or
 discovered.
 
+## Named-plan recovery profile
+
+`XMLV2NamedPlanCompiler` accepts a successfully parsed source and its synthesized
+ontology. Pass the external package name as `ddd_name`; it is independent of the
+XML domain name. The compiler returns a Tala `Domain` whose named plans remain
+distinct even when they achieve the same goal.
+
+```python
+from tala.ddd.xml_v2_named_plans import XMLV2NamedPlanCompiler
+
+compiled = XMLV2NamedPlanCompiler().compile(result.domain, synthesized.ontology, ddd_name="reception")
+assert compiled.domain is not None, compiled.diagnostics
+```
+
+This profile covers ordinary perform goals, bare WH questions, `findout`, `log`,
+Boolean preferences, `resume-feedback`, named `jumpto`, and explicit
+`replace-goal` by plan ID. `on-downdate` supports `findout`, `log`, and `end-turn`
+so cleanup can ask a question and continue across a saved turn boundary.
+Unsupported executable syntax is rejected with source diagnostics rather than
+silently dropped. This does not change the package loader. The service
+interface, if any, is compiled separately.
+
+Use `Domain.as_json_api_dict()` and `Domain.create_from_json_api_data()` to
+round-trip named plans. The legacy `Domain.as_dict()` and `as_json()` views are
+goal-indexed and show only one plan per goal.
+
 ## Limits
 
 This is a compiler **front end**, not complete V2 support:
 
-- No `Domain`, runtime `Goal`, or executable `Plan` construction.
-- No loader routing or compiled JSON/API support for a complete V2 DDD.
-- No plan selection, accommodation, resumption, replacement, or service execution.
+- Only the recovery profile above compiles to a `Domain`; other V2 executable
+  constructs and source policies are not yet compiled.
+- No package loader routing, accommodation, or service execution.
 - No automatic alternative-plan retry or answer-availability ranking.
 - Not every nested statement/type constraint has semantic validation yet.
 

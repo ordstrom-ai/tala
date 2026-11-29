@@ -1,0 +1,27 @@
+<domain version="2" id="named-plan-recovery">
+  <question predicate="badge-ready" sort="boolean"/>
+  <question predicate="visitor-name" sort="person_name"/>
+  <question predicate="badge-id" sort="string"/>
+  <plan id="ask-name">
+    <goal><perform action="collect-name"/></goal>
+    <content><findout predicate="visitor-name"/></content>
+  </plan>
+  <plan id="use-badge">
+    <goal><perform action="collect-name"/></goal>
+    <preferred><proposition predicate="badge-ready"/></preferred>
+    <content><findout predicate="badge-id"/></content>
+  </plan>
+  <plan id="replace-source">
+    <goal><perform action="review-name"/></goal>
+    <content><replace-goal plan="replace-target"/></content>
+    <on-downdate><end-turn expected-passivity="0"/></on-downdate>
+  </plan>
+  <plan id="replace-target">
+    <goal><perform action="review-name"/></goal>
+    <content><findout predicate="badge-id"/></content>
+  </plan>
+  <plan id="open-door">
+    <goal><perform action="open-door"/></goal>
+    <content><jumpto plan="use-badge"/></content>
+  </plan>
+</domain>

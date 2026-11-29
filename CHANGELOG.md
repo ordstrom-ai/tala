@@ -3,6 +3,11 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD: preserve named plan definitions alongside legacy goal-indexed plans and
+  optionally serialize a selected plan ID on active goals. Legacy goals and
+  unnamed plan declarations retain their existing JSON:API shape.
+- DDD: compile a bounded V2 XML profile for named-plan recovery and replacement.
+  Unsupported executable source is reported rather than ignored.
 - DDD: add separate XML V2 ontology synthesis from the parsed source, preserving
   explicit types and metadata, declaring inline nominal values, and generating
   collision-safe nominal sorts and Boolean `once` markers. Results include

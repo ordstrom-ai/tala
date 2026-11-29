@@ -63,11 +63,13 @@ class Domain(AsJSONMixin, JSONAPIMixin):
     @classmethod
     def create_from_json_api_data(cls, data, included, ontology):
         def create_plans(plans, included):
-            for (
-                goal, plan, postplan, downdate_conditions, superactions, preferred, unrestricted_accommodation,
-                reraise_on_resume, max_answers, alternatives_predicate, accommodate_without_feedback, on_completion
-            ) in create_plans_content(plans, included):
-                yield {
+            for planref in plans:
+                plan_data = included.get_object_from_relationship(planref)
+                (
+                    goal, plan, postplan, downdate_conditions, superactions, preferred, unrestricted_accommodation,
+                    reraise_on_resume, max_answers, alternatives_predicate, accommodate_without_feedback, on_completion
+                ) = Plan.create_from_json_api_data(plan_data, included)
+                definition = {
                     "goal": goal,
                     "plan": plan,
                     "postplan": postplan,
@@ -82,10 +84,9 @@ class Domain(AsJSONMixin, JSONAPIMixin):
                     "accommodate_without_feedback": accommodate_without_feedback
                 }
 
-        def create_plans_content(plans, included):
-            for planref in plans:
-                plan_data = included.get_object_from_relationship(planref)
-                yield Plan.create_from_json_api_data(plan_data, included)
+                if "plan_id" in plan_data["attributes"]:
+                    definition["plan_id"] = plan_data["attributes"]["plan_id"]
+                yield definition
 
         def create_dependency(dependency_data, included):
             key_question_data = included.get_object_from_relationship(dependency_data["relationships"]["key"]["data"])
@@ -273,10 +274,12 @@ class Domain(AsJSONMixin, JSONAPIMixin):
         self.default_questions = default_questions
         self.parameters = parameters
         self.dependencies = dependencies
-        self.plans = self._plan_list_to_dict_indexed_by_goal(plans)
+        self._plan_definitions = list(plans)
+        self._named_plans = self._named_plan_list_to_dict(self._plan_definitions)
+        self.plans = self._plan_list_to_dict_indexed_by_goal(self._plan_definitions)
         self.queries = self._query_list_to_dict_indexed_by_question(queries)
         self.validators = validators
-        self._goals_in_defined_order = [plan["goal"] for plan in plans]
+        self._goals_in_defined_order = list(self.plans)
         self._add_top_plan_if_missing()
         self._add_up_plan()
 
@@ -359,6 +362,8 @@ class Domain(AsJSONMixin, JSONAPIMixin):
         json["parameters"] = dict_as_key_value_list(self.parameters)
         json["dependencies"] = dict_as_key_value_list(self.dependencies)
         json["queries"] = queries_dict_as_list(self.queries)
+        json.pop("_plan_definitions")
+        json.pop("_named_plans")
         return json
 
     def as_json_api_dict(self):
@@ -448,7 +453,7 @@ class Domain(AsJSONMixin, JSONAPIMixin):
         for validator_data in self.validators:
             domain_object.append_relationship("validators", validator_as_json_api_dict(validator_data))
 
-        for goal, plan in self.plans.items():
+        for plan in self._all_plan_definitions():
             actual_plan = plan["plan"]
             goal = plan["goal"]
             preferred = plan.get("preferred", None)
@@ -467,7 +472,7 @@ class Domain(AsJSONMixin, JSONAPIMixin):
                 actual_plan.as_json_api_dict(
                     goal, preferred, accommodate_without_feedback, restart_on_completion, reraise_on_resume,
                     max_answers, alternatives_predicate, postplan, downdate_conditions, superactions,
-                    unrestricted_accommodation, on_completion
+                    unrestricted_accommodation, on_completion, plan.get("plan_id")
                 )
             )
 
@@ -535,15 +540,63 @@ class Domain(AsJSONMixin, JSONAPIMixin):
     def has_goal(self, goal):
         return goal in self.plans
 
-    def get_plan(self, goal):
-        plan_info = self._get_plan_info(goal)
+    def get_plan(self, goal, plan_id=None):
+        plan_info = self._get_plan_info(goal, plan_id)
         return plan_info["plan"]
 
-    def _get_plan_info(self, goal):
+    def get_goal_for_plan_id(self, plan_id):
+        try:
+            plan_info = self._named_plans[plan_id]
+        except KeyError as error:
+            raise DomainError("no plan with id '%s' in domain '%s'" % (plan_id, self.name)) from error
+        goal = plan_info["goal"]
+        if goal.is_perform_goal():
+            return PerformGoal(goal.action, goal.target, plan_id)
+        return ResolveGoal(goal.question, goal.target, plan_id)
+
+    def _get_plan_info(self, goal, plan_id=None):
+        plan_id = plan_id or goal.selected_plan_id
+        if plan_id is not None:
+            plan_info = self._named_plans.get(plan_id)
+            if plan_info is None or plan_info["goal"] != goal:
+                raise DomainError("no plan '%s' for goal '%s' in domain '%s'" % (plan_id, goal, self.name))
+            return plan_info
         if goal in self.plans:
             return self.plans[goal]
         else:
             raise DomainError("no plan for goal '%s' in domain '%s'" % (goal, self.name))
+
+    def select_plan_id(self, goal, facts):
+        """Inspect ordered candidates without changing an active goal."""
+        first_candidate_id = None
+        for plan_id, plan in self._named_plans.items():
+            if plan["goal"] != goal:
+                continue
+            if first_candidate_id is None:
+                first_candidate_id = plan_id
+            preference = plan.get("preferred")
+            if preference is True or (preference is not None and preference is not False and preference in facts):
+                return plan_id
+        return first_candidate_id
+
+    def _named_plan_list_to_dict(self, plan_list):
+        named_plans = {}
+        for plan_info in plan_list:
+            plan_id = plan_info.get("plan_id")
+            if plan_id is None:
+                continue
+            if plan_id in named_plans:
+                raise InvalidPlansException("duplicate named plan id %s" % plan_id)
+            named_plans[plan_id] = plan_info
+        return named_plans
+
+    def _all_plan_definitions(self):
+        if not self._named_plans:
+            return list(self.plans.values())
+        definitions = list(self._plan_definitions)
+        authored_goals = {definition["goal"] for definition in definitions}
+        definitions.extend(info for goal, info in self.plans.items() if goal not in authored_goals)
+        return definitions
 
     def dominates(self, supergoal, subgoal):
         if self.has_goal(supergoal):
@@ -580,9 +633,8 @@ class Domain(AsJSONMixin, JSONAPIMixin):
 
     def _plan_questions(self):
         already_found = set()
-        for goal in self.plans:
-            plan = self.get_plan(goal)
-            for question in self.get_questions_in_plan(plan):
+        for definition in self._all_plan_definitions():
+            for question in self.get_questions_in_plan(definition["plan"]):
                 if question not in already_found:
                     already_found.add(question)
                     yield question
@@ -689,7 +741,10 @@ class Domain(AsJSONMixin, JSONAPIMixin):
             if not goal.is_goal():
                 raise Exception("expected goal but found %s" % goal)
             if goal in plans:
-                raise InvalidPlansException("multiple plans for goal %s" % goal)
+                existing = plans[goal]
+                if not existing.get("plan_id") or not plan_info.get("plan_id"):
+                    raise InvalidPlansException("multiple plans for goal %s" % goal)
+                continue
             plans[goal] = plan_info
         return plans
 

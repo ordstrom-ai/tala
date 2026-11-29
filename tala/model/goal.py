@@ -1,3 +1,5 @@
+import json
+
 from tala.model.move_base import Ask, Request
 from tala.model.question import Question
 from tala.model.action import Action
@@ -15,18 +17,20 @@ class Goal(SemanticObject, AsSemanticExpressionMixin):
         content = included.get_object_from_relationship(data["relationships"]["content"]["data"])
         type_ = data["attributes"]["type_"]
         target = data["attributes"]["target"]
+        selected_plan_id = data["attributes"].get("selected_plan_id")
 
         if type_.endswith(RESOLVE):
             question = Question.create_from_json_api_data(content, included)
-            return Resolve(question, target)
+            return Resolve(question, target, selected_plan_id)
         if type_.endswith(PERFORM):
             action = Action.create_from_json_api_data(content, included)
-            return Perform(action, target)
+            return Perform(action, target, selected_plan_id)
         raise Exception(f"Unsupported goal: '{type_}'")
 
-    def __init__(self, goal_type, target):
+    def __init__(self, goal_type, target, selected_plan_id=None):
         self._goal_type = goal_type
         self._target = target
+        self._selected_plan_id = selected_plan_id
 
     def is_goal(self):
         return True
@@ -47,6 +51,21 @@ class Goal(SemanticObject, AsSemanticExpressionMixin):
     @property
     def target(self):
         return self._target
+
+    @property
+    def selected_plan_id(self):
+        return self._selected_plan_id
+
+    @selected_plan_id.setter
+    def selected_plan_id(self, value):
+        self._selected_plan_id = value
+
+    def as_dict(self):
+        attributes = super().as_dict()
+        attributes.pop("_selected_plan_id")
+        if self.selected_plan_id is not None:
+            attributes["selected_plan_id"] = self.selected_plan_id
+        return attributes
 
     def __eq__(self, other):
         try:
@@ -69,8 +88,8 @@ class Goal(SemanticObject, AsSemanticExpressionMixin):
 
 
 class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
-    def __init__(self, goal_type, target, content):
-        Goal.__init__(self, goal_type, target)
+    def __init__(self, goal_type, target, content, selected_plan_id=None):
+        Goal.__init__(self, goal_type, target, selected_plan_id)
         SemanticObjectWithContent.__init__(self, content)
         self._content = content
 
@@ -119,11 +138,18 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
 
     @property
     def json_api_id(self):
-        return f"{self.type_}.{self.target}:{self.content}"
+        identifier = f"{self.type_}.{self.target}:{self.content}"
+        if self.selected_plan_id is not None:
+            ontology = self.ontology_name if self.is_ontology_specific() else None
+            return "selected-plan:" + json.dumps((identifier, ontology, self.selected_plan_id), separators=(",", ":"))
+        return identifier
 
     @property
     def json_api_attributes(self):
-        return ["type_", "target"]
+        attributes = ["type_", "target"]
+        if self.selected_plan_id is not None:
+            attributes.append("selected_plan_id")
+        return attributes
 
     @property
     def json_api_relationships(self):
@@ -131,9 +157,9 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
 
 
 class Perform(GoalWithSemanticContent):
-    def __init__(self, action, target=speaker.SYS):
+    def __init__(self, action, target=speaker.SYS, selected_plan_id=None):
         assert action.is_action()
-        GoalWithSemanticContent.__init__(self, PERFORM, target, action)
+        GoalWithSemanticContent.__init__(self, PERFORM, target, action, selected_plan_id)
 
     def is_perform_goal(self):
         return True
@@ -157,9 +183,9 @@ class PerformGoal(Perform):
 
 
 class Resolve(GoalWithSemanticContent):
-    def __init__(self, question, target):
+    def __init__(self, question, target, selected_plan_id=None):
         assert question.is_question()
-        GoalWithSemanticContent.__init__(self, RESOLVE, target, question)
+        GoalWithSemanticContent.__init__(self, RESOLVE, target, question, selected_plan_id)
 
     def is_resolve_goal(self):
         return True
