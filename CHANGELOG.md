@@ -6,16 +6,16 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## [31.18.0] - 2026-11-30
 - DDD: compile authored V2 plans with reset menus, one-time announcements,
-  assumptions, issue and conditional items, forgetting (including action
-  status and instructional plans), numbered `get-done`, `inform`, action
-  completion/failure, and supported cleanup.
+  assumptions, issue assumptions, `raise` questions, conditional branches, and
+  forgetting (including action-status and instructional-plan items), numbered
+  `get-done` steps, `inform`, action completion/failure, and supported cleanup.
 - DDD: compile service actions/queries and domain-query, reset, and iterator
   invocations. Preserve authored domain queries, defaults, dependencies,
   validators, and result/answer limits; explicitly retain unbound service
   references without inventing targets.
-- DDD: preserve WH, yes/no, KPQ, and goal-question behavior, including binds,
-  alternatives, yes/no service/resolve questions, and literal or Boolean
-  preferences.
+- DDD: preserve WH, yes/no, KPQ, and goal-question behavior and authored
+  question settings, including hints, relevance, feature asks, related
+  information, binds, alternatives, and literal or Boolean preferences.
 - DDD: preserve accommodation without feedback, restart-on-completion,
   superaction relationships, `change-ddd`, and explicit ontology feature
   parents in the experimental XML V2 compiler.
