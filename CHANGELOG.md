@@ -8,6 +8,8 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   collision-safe nominal sorts and Boolean `once` markers. Results include
   inferred-declaration provenance and source-located conflicts and empty-sort
   warnings. No service calls, executable plans, or loader changes are added.
+- DDD: reject legacy `superaction` and `is-super-domain` metadata in XML V2
+  with source-located migration guidance. V1 behavior is unchanged.
 
 ## [31.15.0] - 2026-11-29
 - Utilities: add `tala.utils.output_generation_protocol` with versioned
