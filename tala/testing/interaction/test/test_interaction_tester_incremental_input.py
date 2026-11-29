@@ -27,7 +27,7 @@ class TestInteractionTesterIncrementalInput:
         self.tester._initialize_testcase({
             "name": "incremental speech smoke test",
             "target_ddd": "travel",
-            "url": "https://handler.example/interact/offer-1",
+            "url": "https://service.example/interact/offer-1",
             "incremental_input": True,
         })
         self.client = FakeInteractionTDMClient()
@@ -65,7 +65,7 @@ class TestInteractionTesterIncrementalInput:
         self.testcase = {
             "name": "incremental one-turn smoke test",
             "target_ddd": "travel",
-            "url": "https://handler.example/interact/offer-1",
+            "url": "https://service.example/interact/offer-1",
             "incremental_input": True,
             "interaction": [
                 {
@@ -118,11 +118,11 @@ class TestInteractionTesterIncrementalInput:
         assert all(event["elapsed_seconds"] >= 0 for event in self.response["incremental_event_history"])
         assert self.client.start_request_id
         assert self.client.start_incremental_input is True
-        assert self.response["session_id"] == "handler-created-session"
-        assert self.listeners[0].session_id == "handler-created-session"
-        assert self.listeners[0].endpoint == "https://handler-issued-sse.example/events"
+        assert self.response["session_id"] == "server-created-session"
+        assert self.listeners[0].session_id == "server-created-session"
+        assert self.listeners[0].endpoint == "https://server-issued-sse.example/events"
         assert all(
-            event["session_id"] == "handler-created-session" for event in self.progress_events
+            event["session_id"] == "server-created-session" for event in self.progress_events
             if event["event"] == "entry_started"
         )
 
@@ -229,8 +229,8 @@ class FakeInteractionTDMClient:
         self.session = deepcopy(session_data)
         self.start_request_id = request_id
         self.start_incremental_input = incremental_input
-        self.session["session_id"] = "handler-created-session"
-        self.session["sse_endpoint"] = "https://handler-issued-sse.example/events/"
+        self.session["session_id"] = "server-created-session"
+        self.session["sse_endpoint"] = "https://server-issued-sse.example/events/"
         return {
             "output": {
                 "moves": [],

@@ -17,10 +17,10 @@ class TestTDMClientStartIdentity:
         self.session_data = {"device_id": "incremental-contract-test"}
         self.original_session_data = deepcopy(self.session_data)
         response = Mock()
-        response.json.return_value = {"session": {"session_id": "handler-session"}}
+        response.json.return_value = {"session": {"session_id": "server-session"}}
         self.post = Mock(return_value=response)
         monkeypatch.setattr(tdm_client.requests, "post", self.post)
-        self.client = tdm_client.TDMClient("https://handler.example/interact/offer-1")
+        self.client = tdm_client.TDMClient("https://service.example/interact/offer-1")
 
     def when_the_identified_start_request_is_sent(self):
         self.response = self.client.start_session(self.session_data, request_id="start-request-1")
@@ -31,7 +31,7 @@ class TestTDMClientStartIdentity:
         assert request_body["request"] == {"start_session": {}}
         assert request_body["session"] == self.original_session_data
         assert self.session_data == self.original_session_data
-        assert self.response["session"]["session_id"] == "handler-session"
+        assert self.response["session"]["session_id"] == "server-session"
 
     def test_incremental_session_start_carries_an_explicit_opt_in(self, monkeypatch):
         self.given_a_tdm_endpoint_and_start_session_data(monkeypatch)
