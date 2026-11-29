@@ -3,21 +3,24 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
-- DDD: preserve named plan definitions alongside legacy goal-indexed plans and
-  optionally serialize a selected plan ID on active goals. Legacy goals and
-  unnamed plan declarations retain their existing JSON:API shape.
-- DDD: compile a bounded V2 XML profile for named-plan recovery and replacement.
-  Unsupported executable source is reported rather than ignored.
+
+## [31.16.0] - 2026-11-29
 - DDD: add separate XML V2 ontology synthesis from the parsed source, preserving
   explicit types and metadata, declaring inline nominal values, and generating
-  collision-safe nominal sorts and Boolean `once` markers. Results include
-  inferred-declaration provenance and source-located conflicts and empty-sort
-  warnings. No service calls, executable plans, or loader changes are added.
-- DDD: reject legacy `superaction` and `is-super-domain` metadata in XML V2
-  with source-located migration guidance. V1 behavior is unchanged.
+  collision-safe nominal sorts and Boolean `once` markers. Report declaration
+  provenance, source-located conflicts, and empty-sort warnings.
 - DDD: compile explicit XML V2 service contracts into a Tala service interface
   using the synthesized ontology. Report invalid bindings at their source
   locations without contacting endpoints or changing service execution.
+- DDD: compile a limited XML V2 profile into named plans, including named jumps
+  and replacement with cleanup. Reject unsupported executable syntax with
+  source diagnostics. Automatic package loading and full V2 dialogue execution
+  are not included.
+- DDD: preserve distinct named plan definitions and selected plan IDs in
+  JSON:API. Domain-wide question lookup includes every candidate. Legacy goals
+  and unnamed plan declarations retain their existing JSON:API shape.
+- DDD: reject legacy `superaction` and `is-super-domain` metadata in XML V2 with
+  source-located migration guidance. V1 loading and behavior are unchanged.
 
 ## [31.15.0] - 2026-11-29
 - Utilities: add `tala.utils.output_generation_protocol` with versioned
