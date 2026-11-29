@@ -1,6 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 from tala.ddd.ddd_xml_v2_frontend import DDDXMLV2Frontend
+
+FIXTURE_DIRECTORY = Path(__file__).parent / "fixtures" / "xml_v2"
 
 
 class TestDDDXMLV2Frontend:
@@ -486,3 +490,62 @@ class TestDDDXMLV2Frontend:
         self.when_the_v2_source_is_parsed()
 
         self.then_source_is_rejected_with("DDD2_INVALID_LIFECYCLE")
+
+    def test_reads_a_v2_xml_file_with_plans_questions_and_service_contracts(self, monkeypatch):
+        self.given_the_visitor_reception_xml_file()
+        self.given_http_requests_are_forbidden(monkeypatch)
+
+        self.when_the_v2_xml_file_is_read_and_parsed()
+
+        self.then_the_reception_file_plans_are_preserved()
+        self.then_the_file_question_configuration_is_preserved()
+        self.then_the_file_service_contracts_are_preserved()
+        self.then_the_file_forward_reference_is_linked()
+        self.then_locations_identify_the_actual_xml_file()
+
+    def given_the_visitor_reception_xml_file(self):
+        self.fixture_path = FIXTURE_DIRECTORY / "visitor_reception.xml"
+
+    def given_http_requests_are_forbidden(self, monkeypatch):
+        monkeypatch.setattr("requests.sessions.Session.request", self.reject_http_request)
+
+    @staticmethod
+    def reject_http_request(*_args, **_kwargs):
+        raise AssertionError("Source parsing must not execute HTTP requests")
+
+    def when_the_v2_xml_file_is_read_and_parsed(self):
+        self.fixture_source = self.fixture_path.read_text(encoding="utf-8")
+        self.result = DDDXMLV2Frontend().parse(self.fixture_source, source_path=str(self.fixture_path))
+
+    def then_the_reception_file_plans_are_preserved(self):
+        assert self.result.diagnostics == ()
+        domain = self.result.domain
+        assert domain.id == "visitor-reception"
+        assert tuple(plan.id
+                     for plan in domain.plans) == ("open-door", "collect-name-by-asking", "collect-name-using-badge")
+        assert domain.goal_candidates[("perform", "collect-visitor-name")
+                                      ] == ("collect-name-by-asking", "collect-name-using-badge")
+
+    def then_the_file_question_configuration_is_preserved(self):
+        question, = self.result.domain.questions
+        assert question.attributes["predicate"] == "visitor-name"
+        assert question.attributes["sort"] == "person_name"
+
+    def then_the_file_service_contracts_are_preserved(self):
+        interface, = self.result.domain.source.children_named("service-interface")
+        assert tuple((operation.name, operation.attributes["name"])
+                     for operation in interface.children) == (("query", "visitor-name"), ("action", "OpenDoor"))
+
+    def then_the_file_forward_reference_is_linked(self):
+        reference, = [item for item in self.result.domain.plan_references if item.operation == "jumpto"]
+        assert reference.owner_plan_id == "open-door"
+        assert reference.referenced_plan_id == "collect-name-by-asking"
+
+    def then_locations_identify_the_actual_xml_file(self):
+        domain = self.result.domain
+        assert domain.source.location.source_path == str(self.fixture_path)
+        assert domain.source.location.line == 2
+        lines = self.fixture_source.splitlines()
+        for plan in domain.plans:
+            assert plan.location.source_path == str(self.fixture_path)
+            assert lines[plan.location.line - 1].lstrip().startswith(f'<plan id="{plan.id}"')
