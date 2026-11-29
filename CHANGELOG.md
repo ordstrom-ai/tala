@@ -4,7 +4,7 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
 
-## [31.18.0] - 2026-11-29
+## [31.18.0] - 2026-11-30
 - DDD: compile authored top-menu plans in the experimental XML V2 compiler,
   including `forget-all` and `findout` with `question-type="goal"`.
   These use the existing reset and goal-question semantics.
@@ -28,7 +28,17 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   profile.
 - DDD: preserve plan-level superaction relationships, restart-on-completion,
   yes/no resolve and service-query questions, goal-question alternatives, and
-  literal preferred propositions in the experimental XML V2 profile.
+  literal preferred propositions and answer limits in the experimental XML V2
+  profile.
+- DDD: compile shared/system assumptions, issue assumptions, conditional
+  branches, `raise`, `forget`/`forget-shared` (including action-status items),
+  `forget-instructional-plan`, and numbered `get-done` items in named plans.
+  Preserve supported `on-downdate` question and jump cleanup.
+- DDD: compile service action/query and local domain-query invocation, query
+  reset and iterator items; retain authored domain queries, defaults,
+  dependencies, and service-query result limits.
+- DDD: keep explicit ontology feature parents authoritative when `ask-feature`
+  references would otherwise infer conflicting parents across questions.
 
 ## [31.17.0] - 2026-11-29
 - DDD: preserve named-plan accommodation policies in the experimental XML V2
