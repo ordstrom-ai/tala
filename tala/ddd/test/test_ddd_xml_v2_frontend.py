@@ -367,6 +367,32 @@ class TestDDDXMLV2Frontend:
 
         self.then_source_is_rejected_with("DDD2_UNKNOWN_ATTRIBUTE")
 
+    @pytest.mark.parametrize("value", ["true", "false", "maybe"])
+    def test_rejects_the_removed_super_domain_flag(self, value):
+        self.given_source(f'<domain version="2" id="reception" is-super-domain="{value}"/>')
+
+        self.when_the_v2_source_is_parsed()
+
+        self.then_source_is_rejected_with("DDD2_REMOVED_METADATA")
+        self.then_removal_diagnostic_identifies("is-super-domain", "Remove", line=1, column=1)
+
+    def then_removal_diagnostic_identifies(self, name, migration_hint, *, line, column):
+        diagnostic, = self.result.diagnostics
+        assert name in diagnostic.message
+        assert migration_hint in diagnostic.message
+        assert (diagnostic.location.line, diagnostic.location.column) == (line, column)
+
+    def test_rejects_the_removed_superaction_plan_metadata(self):
+        self.given_plans(
+            '<plan id="p"><goal><perform action="collect-name"/></goal><content/>\n'
+            '  <superaction name="open-door"/>\n</plan>'
+        )
+
+        self.when_the_v2_source_is_parsed()
+
+        self.then_source_is_rejected_with("DDD2_REMOVED_METADATA")
+        self.then_removal_diagnostic_identifies("superaction", "explicit goal or plan transition", line=3, column=3)
+
     @pytest.mark.parametrize(
         "plan", [
             '<plan id="p"><goal><resolve predicate="name"/></goal><content/><on-completion/></plan>',

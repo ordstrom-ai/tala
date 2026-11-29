@@ -51,6 +51,18 @@ duplicate IDs/questions/service names, named and goal references, target-kind
 constraints, explicit service inputs/bindings, and selected lifecycle conflicts.
 Independent errors are collected without emitting a partial domain.
 
+### Removed legacy metadata
+
+V2 rejects the following with `DDD2_REMOVED_METADATA`:
+
+- `<superaction>` on a plan: remove it. If you intended a transfer to a fixed
+  destination, express it with an explicit goal or plan transition. There is no
+  automatic replacement for the legacy behavior.
+- `is-super-domain` on the domain: remove it without replacement; the old flag
+  had no effect on the compiled domain.
+
+These changes do not affect V1 source.
+
 ## Ontology synthesis
 
 `XMLV2OntologySynthesizer` consumes a successfully parsed domain and produces a
@@ -84,7 +96,6 @@ Consistent sort annotations on predicate uses, service input parameters, service
 query results, and enumeration members are preserved. A service query's `name`
 identifies its result predicate; service action names and endpoint strings do not
 declare ontology actions. Only explicitly listed service inputs are collected.
-Named `superaction` metadata contributes ontology actions, not service bindings.
 
 An untyped predicate receives its own nominal static sort, normally
 `<predicate>-sort`, with a numeric suffix when needed to avoid collisions. No

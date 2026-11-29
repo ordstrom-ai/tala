@@ -7,7 +7,7 @@ ROOT_CHILDREN = {
     "dependency"
 }
 PLAN_CHILDREN = {
-    "goal", "content", "preferred", "accommodation", "on-downdate", "on-completion", "downdate-condition", "superaction"
+    "goal", "content", "preferred", "accommodation", "on-downdate", "on-completion", "downdate-condition"
 }
 PLAN_ITEMS = {
     "forget", "forget-shared", "forget-all", "forget-instructional-plan", "log", "greet", "invoke-service-query",
@@ -18,11 +18,11 @@ PLAN_ITEMS = {
 BOOLEAN_ATTRIBUTES = {
     "preferred", "resume-feedback", "restart-on-completion", "feedback", "always-ground", "incremental", "verbalize",
     "allow-goal-accommodation", "optional", "insist", "allow-answer-from-pcom", "allow-binding-yn-answers", "force",
-    "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq", "include-children", "is-super-domain"
+    "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq", "include-children"
 }
 QUESTION_TYPES = {"wh-question", "yn-question", "alt-question", "kpq", "goal"}
 IMPLICIT_GOAL_ACTIONS = {"top", "up"}
-ROOT_ATTRIBUTES = {"version", "id", "name", "is-super-domain"}
+ROOT_ATTRIBUTES = {"version", "id", "name"}
 PLAN_ATTRIBUTES = {
     "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate"
 }
@@ -81,12 +81,23 @@ class _SourceValidator:
 
     def validate_children(self, element, allowed):
         for child in element.children:
-            if child.name not in allowed:
+            if element.name == "plan" and child.name == "superaction":
+                self.report(
+                    "DDD2_REMOVED_METADATA",
+                    "V2 no longer supports superaction. Remove it; use an explicit goal or plan transition if needed.",
+                    child
+                )
+            elif child.name not in allowed:
                 self.report("DDD2_UNSUPPORTED_ELEMENT", f"Unexpected {child.name} inside {element.name}", child)
 
     def validate_attributes(self, element, allowed):
         for name in element.attributes:
-            if name not in allowed:
+            if element.name == "domain" and name == "is-super-domain":
+                self.report(
+                    "DDD2_REMOVED_METADATA", "V2 no longer supports is-super-domain. Remove it; there is no replacement.",
+                    element
+                )
+            elif name not in allowed:
                 self.report("DDD2_UNKNOWN_ATTRIBUTE", f"Unexpected attribute {name} on {element.name}", element)
 
     def validate_booleans(self, root):

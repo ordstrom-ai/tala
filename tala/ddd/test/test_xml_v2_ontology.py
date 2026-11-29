@@ -97,12 +97,11 @@ class TestXMLV2OntologySynthesizer:
         self.then_predicate_has_sort("code", "code-sort")
         self.then_individual_has_sort(value, "code-sort")
 
-    def given_a_domain(self, content="", declarations="", plan_metadata=""):
+    def given_a_domain(self, content="", declarations=""):
         self.source_path = "case.xml"
         self.source = (
             '<domain version="2" id="test-domain">\n' + declarations +
-            '\n<plan id="p"><goal><perform action="task"/></goal><content>' + content + '</content>' + plan_metadata +
-            '</plan>\n</domain>'
+            '\n<plan id="p"><goal><perform action="task"/></goal><content>' + content + '</content></plan>\n</domain>'
         )
 
     def test_warns_but_builds_an_empty_generated_static_sort(self):
@@ -701,16 +700,6 @@ class TestXMLV2OntologySynthesizer:
 
         self.then_predicate_has_sort("Greeting_Code", "String")
         self.then_individual_has_sort("HELLO", "String")
-
-    def test_named_superactions_declare_ontology_actions(self):
-        self.given_a_domain(plan_metadata='<superaction name="parent-task"/>')
-
-        self.when_the_source_is_parsed_and_its_ontology_is_synthesized()
-
-        self.then_superaction_is_an_ontology_action()
-
-    def then_superaction_is_an_ontology_action(self):
-        assert self.result.ontology.ddd_specific_actions == {"task", "parent-task"}
 
     def test_random_query_selection_values_declare_members_without_executing_the_query(self):
         self.given_a_domain(

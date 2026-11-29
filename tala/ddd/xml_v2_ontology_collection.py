@@ -190,15 +190,9 @@ class OntologyEvidence:
         self.collect_question_features(name, element)
 
     def collect_action_reference(self, element):
-        if element.name == "superaction":
-            attribute = "name"
-        elif element.name in ACTION_REFERENCES:
-            attribute = "action"
-        else:
+        if element.name not in ACTION_REFERENCES or "action" not in element.attributes:
             return
-        if attribute not in element.attributes:
-            return
-        name = element.attributes[attribute]
+        name = element.attributes["action"]
         if name.strip():
             _record(self.actions, name, element)
         else:
