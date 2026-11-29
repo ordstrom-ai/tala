@@ -62,7 +62,7 @@ class TestXMLV2ForgetActionStatus:
         goal = self.domain.get_goal_for_plan_id("check-action-status")
         branch, _completion = tuple(self.domain.get_plan(goal).iter_stack())
         expected = ActionStatusProposition(self.synthesis.ontology.create_action("complete_action"), Done())
-        assert isinstance(branch.condition, condition.InSharedCommitments)
+        assert branch.condition.condition_type == condition.IN_SHARED_COMMITMENTS
         assert branch.condition.proposition == expected
         then_inform = branch.consequent[0]
         else_inform = branch.alternative[0]

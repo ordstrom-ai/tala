@@ -8,7 +8,6 @@ from tala.model.goal import PerformGoal
 from tala.model.lambda_abstraction import LambdaAbstractedGoalProposition
 from tala.model import plan_item
 from tala.model.proposition import ActionStatusProposition, PredicateProposition
-from tala.model.query import ImplicationQuery
 from tala.model.question import WhQuestion, YesNoQuestion
 
 RECOVERY_FIXTURE = Path(__file__).parent / "fixtures" / "xml_v2" / "named_plan_recovery.xml"
@@ -639,7 +638,7 @@ class TestXMLV2NamedPlanCompiler:
         assert self.result.diagnostics == ()
         question = self.ontology.create_wh_question("temperature")
         query = self.result.domain.queries[question]
-        assert isinstance(query, ImplicationQuery)
+        assert query.query == question
         assert query.implications[0].antecedent.individual.value == "Gothenburg"
         assert query.implications[0].consequent.individual.value == "20 degrees"
         goal = self.result.domain.get_goal_for_plan_id("temperature")
