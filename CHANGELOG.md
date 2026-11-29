@@ -3,6 +3,9 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- Shared backend control: add versioned proposal-generation request/result
+  schemas and validation, shared by Pipeline and NDG Streamer. Generation
+  permission is separate from publisher fencing, model completion and playback.
 - Interaction testing: add `IncrementalTDMClient` and the
   `incremental_speech_content` test-case entry for scripted hypothesis updates,
   utterance finalization, and acknowledgement timing before the normal TDM turn.
