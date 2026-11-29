@@ -3,6 +3,8 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.18.0] - 2026-11-29
 - DDD: compile authored top-menu plans in the experimental XML V2 compiler,
   including `forget-all` and `findout` with `question-type="goal"`.
   These use the existing reset and goal-question semantics.
