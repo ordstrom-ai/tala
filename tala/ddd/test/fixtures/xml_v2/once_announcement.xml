@@ -1,0 +1,16 @@
+<domain version="2" id="announcement">
+  <plan id="announcement">
+    <goal><perform action="announce"/></goal>
+    <content>
+      <once>
+        <inform insist="true" generate-end-turn="true">
+          <proposition predicate="notice" sort="string" value="Welcome"/>
+        </inform>
+      </once>
+      <inform>
+        <proposition predicate="status" sort="string" value="Ready"/>
+      </inform>
+      <signal-action-completion postconfirm="false"/>
+    </content>
+  </plan>
+</domain>

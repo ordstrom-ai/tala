@@ -51,15 +51,23 @@ duplicate IDs/questions/service names, named and goal references, target-kind
 constraints, explicit service inputs/bindings, and selected lifecycle conflicts.
 Independent errors are collected without emitting a partial domain.
 
-### Removed legacy metadata
+### Legacy metadata
 
-V2 rejects the following with `DDD2_REMOVED_METADATA`:
+V2 rejects `is-super-domain` on the domain with `DDD2_REMOVED_METADATA`.
+Remove it without replacement; the old flag had no effect on the compiled
+domain.
 
-- `<superaction>` on a plan: remove it. If you intended a transfer to a fixed
-  destination, express it with an explicit goal or plan transition. There is no
-  automatic replacement for the legacy behavior.
-- `is-super-domain` on the domain: remove it without replacement; the old flag
-  had no effect on the compiled domain.
+The legacy V1 `<superaction name="…"/>` attached to a goal is represented in V2
+as an explicit relationship on its named plan:
+
+```xml
+<plan id="child"><goal><perform action="child-task"/></goal><content/>
+  <superaction action="parent-task"/>
+</plan>
+```
+
+This compiles into Tala's existing `Domain.get_superactions()` relationship; it
+is not a plan transition.
 
 These changes do not affect V1 source.
 
@@ -129,8 +137,10 @@ Omitted ontology names default to the root ID. Explicit sorts preserve their
 dynamic flag; predicates preserve feature parents and multiplicity. A predicate
 declaration may omit its sort and use the ordinary document-wide inference rule;
 an explicit individual requires both a name and a sort. Direct `ask-feature`
-references within a shared question supply that question's feature parent. There
-is no inference from naming conventions.
+references within a shared question can infer that question's feature parent
+when the referenced predicate has no explicit `feature-of` declaration. An
+explicit feature parent remains authoritative when a feature is used by several
+question configurations. There is no inference from naming conventions.
 
 Important synthesis diagnostics include:
 
@@ -157,6 +167,11 @@ The file-backed tests use `tala/ddd/test/fixtures/xml_v2/visitor_reception.xml` 
 `tala/ddd/test/fixtures/xml_v2/implicit_ontology.xml` with network access forbidden.
 
 ## Service-interface compilation
+
+Domain-level validators are separate from service-interface `validator`
+operations. A root `<validator name="…">` contains one or more
+`<configuration>` blocks, each holding propositions accepted together. The
+named-plan compiler preserves these configurations in `Domain.validators`.
 
 After parsing and successfully synthesizing the ontology, compile the service
 contracts from the same document:
@@ -209,18 +224,41 @@ distinct even when they achieve the same goal.
 ```python
 from tala.ddd.xml_v2_named_plans import XMLV2NamedPlanCompiler
 
-compiled = XMLV2NamedPlanCompiler().compile(result.domain, synthesized.ontology, ddd_name="reception")
+compiled = XMLV2NamedPlanCompiler().compile(
+    result.domain, synthesized.ontology, ddd_name="reception", marker_names=synthesized.marker_names
+)
 assert compiled.domain is not None, compiled.diagnostics
 ```
 
-This profile covers ordinary perform goals, WH resolve goals, `end-turn`, `findout`, `log`,
-Boolean preferences, `resume-feedback`, named `jumpto`, and explicit
-`replace-goal`. Both transitions currently require a perform plan ID.
-`on-downdate` supports `findout`, `log`, and `end-turn`
+This profile covers ordinary perform goals, WH and yes/no resolve goals,
+`end-turn`, `findout`, `log`, literal or Boolean preferences, `resume-feedback`,
+`restart-on-completion`, `accommodate-without-feedback`, explicit superaction
+relationships, named `jumpto`, and explicit `replace-goal`. Both transitions
+currently require a perform plan ID.
+An authored `top` plan can use `<forget-all/>` followed by
+`<findout question-type="goal"/>` to clear prior dialogue state and ask what to
+do next. This question refers to goals, not an ontology predicate named `goal`.
+Main plan content also supports `inform` with a predicate proposition,
+`bind` for WH questions and yes/no questions that allow yes/no answer binding,
+KPQ `findout` questions, yes/no service queries, and WH `findout` alternatives
+named with `alternatives-predicate`. WH and goal-question configurations retain
+their authored alternatives. It also supports `signal-action-completion` and
+`once` wrapping supported plan items. `signal-action-failure` preserves its
+reason and optional action; `change-ddd` preserves its target package name.
+When a plan uses `once`, pass the ontology synthesis result's `marker_names` so
+compilation uses the same private Boolean markers already in the ontology.
+WH question configurations may include ordered `<alt><proposition …/></alt>`
+entries, preserved in the compiled question's `alts_value` parameter.
+`on-downdate` supports `findout`, `forget`, `forget-shared`, `jumpto`, `log`, and `end-turn`
 so cleanup can ask a question and continue across a saved turn boundary.
 Unsupported executable syntax is rejected with source diagnostics rather than
 silently dropped. This does not change the package loader. The service
 interface, if any, is compiled separately.
+
+For a V1 plan reference that has no corresponding service-interface contract,
+`<unbound-service-operation kind="action|query" name="…"/>` explicitly retains
+that unresolved reference in V2. It does not add a target: invoking the
+operation remains unavailable at runtime, matching the incomplete V1 bundle.
 
 Use `Domain.as_json_api_dict()` and `Domain.create_from_json_api_data()` to
 round-trip named plans. The legacy `Domain.as_dict()` and `as_json()` views are

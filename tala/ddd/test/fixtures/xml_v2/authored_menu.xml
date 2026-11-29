@@ -1,0 +1,10 @@
+<domain version="2" id="menu-example" name="ExampleDomain">
+  <ontology name="ExampleOntology"/>
+  <plan id="main-menu">
+    <goal><perform action="top"/></goal>
+    <content>
+      <forget-all/>
+      <findout question-type="goal"/>
+    </content>
+  </plan>
+</domain>
