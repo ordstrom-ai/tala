@@ -3,6 +3,9 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- Utilities: add `tala.utils.output_generation_protocol` with versioned
+  request/result schemas and validation for proposal-scoped generation control.
+  Reject malformed identities, mismatched scopes and inconsistent status fields.
 - DDD: add an experimental XML V2 source front end with named plan definitions,
   ordered goal candidates, reference validation, and source-located diagnostics.
   It returns non-executable source data; V1 loading is unchanged. Ontology

@@ -97,6 +97,10 @@ Follow the shared maintainability and Python conventions in `../AGENTS.md`.
 - `tala/__init__.py` exposes package-level names; keep it stable.
 - New modules should live under the relevant subpackage (`ddd`, `model`,
   `utils`, `log`, `service`).
+- Tala is public. Keep proposed code, tests, documentation, changelog entries,
+  commit messages and PR descriptions free of private component architecture,
+  internal work-item links and deployment/integration details. Keep those notes
+  in the private consumer repositories instead.
 
 ### Tests
 - Tests are in `tala/**/test` or `tala/**/test/**.py`.
