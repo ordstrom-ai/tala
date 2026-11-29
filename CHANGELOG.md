@@ -3,10 +3,14 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.17.0] - 2026-11-29
 - DDD: preserve named-plan accommodation policies in the experimental XML V2
   compiler and JSON:API for perform and WH resolve goals, including blocking,
   source allowlists, and feedback settings. Accommodation ICMs can carry
   optional realization context without changing their semantic expression.
+- DDD: compile `end-turn` in named plan content. Named jumps and replacements
+  in this compiler profile still require perform targets. V1 loading is unchanged.
 
 ## [31.16.0] - 2026-11-29
 - DDD: add separate XML V2 ontology synthesis from the parsed source, preserving
