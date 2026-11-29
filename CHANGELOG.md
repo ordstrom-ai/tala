@@ -5,40 +5,20 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 ## Unreleased
 
 ## [31.18.0] - 2026-11-30
-- DDD: compile authored top-menu plans in the experimental XML V2 compiler,
-  including `forget-all` and `findout` with `question-type="goal"`.
-  These use the existing reset and goal-question semantics.
-- DDD: compile `once`, `inform`, and `signal-action-completion` in V2 plan
-  content. `once` uses the markers assigned during ontology synthesis.
-- DDD: compile WH `bind` plan items in the experimental XML V2 named-plan
-  profile.
-- DDD: preserve named-plan `accommodate-without-feedback` behavior in the V2
-  compiler and source validator.
-- DDD: compile named-plan `signal-action-failure` items with their authored
-  reason and optional action.
-- DDD: compile KPQ findout questions, yes/no binds, and findout alternative
-  predicates in the experimental XML V2 named-plan profile.
-- DDD: preserve domain-level validator configuration sets in the V2 named-plan
-  compiler, separate from service-interface validator operations.
-- DDD: preserve ordered WH question alternative settings in the V2 named-plan
-  profile.
-- DDD: retain explicitly marked, unbound legacy service references without
-  inventing service targets.
-- DDD: compile named-plan `change-ddd` transitions in the experimental XML V2
-  profile.
-- DDD: preserve plan-level superaction relationships, restart-on-completion,
-  yes/no resolve and service-query questions, goal-question alternatives, and
-  literal preferred propositions and answer limits in the experimental XML V2
-  profile.
-- DDD: compile shared/system assumptions, issue assumptions, conditional
-  branches, `raise`, `forget`/`forget-shared` (including action-status items),
-  `forget-instructional-plan`, and numbered `get-done` items in named plans.
-  Preserve supported `on-downdate` question and jump cleanup.
-- DDD: compile service action/query and local domain-query invocation, query
-  reset and iterator items; retain authored domain queries, defaults,
-  dependencies, and service-query result limits.
-- DDD: keep explicit ontology feature parents authoritative when `ask-feature`
-  references would otherwise infer conflicting parents across questions.
+- DDD: compile authored V2 plans with reset menus, one-time announcements,
+  assumptions, issue and conditional items, forgetting (including action
+  status and instructional plans), numbered `get-done`, `inform`, action
+  completion/failure, and supported cleanup.
+- DDD: compile service actions/queries and domain-query, reset, and iterator
+  invocations. Preserve authored domain queries, defaults, dependencies,
+  validators, and result/answer limits; explicitly retain unbound service
+  references without inventing targets.
+- DDD: preserve WH, yes/no, KPQ, and goal-question behavior, including binds,
+  alternatives, yes/no service/resolve questions, and literal or Boolean
+  preferences.
+- DDD: preserve accommodation without feedback, restart-on-completion,
+  superaction relationships, `change-ddd`, and explicit ontology feature
+  parents in the experimental XML V2 compiler.
 
 ## [31.17.0] - 2026-11-29
 - DDD: preserve named-plan accommodation policies in the experimental XML V2
