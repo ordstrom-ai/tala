@@ -463,6 +463,32 @@ class TestXMLV2OntologySynthesizer:
         self.then_diagnostic_is("DDD2_CONFLICTING_FEATURES", "error")
         self.then_a_related_declaration_is_identified()
 
+    def test_explicit_feature_parent_is_preserved_when_multiple_questions_use_the_feature(self):
+        self.given_an_explicit_feature_used_by_multiple_questions()
+
+        self.when_the_source_is_parsed_and_its_ontology_is_synthesized()
+
+        self.then_the_explicit_feature_parent_is_preserved_without_a_conflict()
+
+    def given_an_explicit_feature_used_by_multiple_questions(self):
+        self.given_a_domain(
+            declarations=(
+                '<ontology><sort name="thing"/><predicate name="goods" sort="thing"/>'
+                '<predicate name="car" sort="thing"/><predicate name="colour" sort="string" '
+                'feature-of="goods"/></ontology>'
+                '<question predicate="goods"><ask-feature predicate="colour"/></question>'
+                '<question predicate="car"><ask-feature predicate="colour"/></question>'
+            )
+        )
+
+    def then_the_explicit_feature_parent_is_preserved_without_a_conflict(self):
+        assert self.result.diagnostics == ()
+        assert self.result.ontology.get_predicate("colour").feature_of_name == "goods"
+        assert not any(
+            declaration.kind == "feature" and declaration.name == "colour"
+            for declaration in self.result.inferred_declarations
+        )
+
     def test_shared_once_ids_refer_to_one_boolean_marker(self):
         self.given_a_domain('<once id="shared"/><once id="shared"/>')
 

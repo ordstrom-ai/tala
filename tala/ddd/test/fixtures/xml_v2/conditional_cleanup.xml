@@ -1,0 +1,20 @@
+<domain version="2" id="notice">
+  <question predicate="notice" sort="string"/>
+  <plan id="announce">
+    <goal><perform action="announce"/></goal>
+    <content>
+      <assume-shared><proposition predicate="notice" value="Ready"/></assume-shared>
+      <assume-issue predicate="notice" insist="true"/>
+      <if>
+        <and>
+          <has-shared-value predicate="notice"/>
+          <not><in-private-beliefs predicate="notice" value="Ready"/></not>
+        </and>
+        <then><assume-system-belief><proposition predicate="notice" value="Ready"/></assume-system-belief></then>
+        <else><forget predicate="notice"/></else>
+      </if>
+    </content>
+    <downdate-condition><has-shared-value predicate="notice"/></downdate-condition>
+    <on-downdate><forget predicate="notice"/></on-downdate>
+  </plan>
+</domain>

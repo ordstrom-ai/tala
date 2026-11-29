@@ -6,7 +6,7 @@ from tala.model.sort import BUILTIN_SORTS
 
 ACTION_REFERENCES = {
     "perform", "jumpto", "replace-goal", "get-done", "signal-action-completion", "signal-action-failure",
-    "action-status"
+    "forget-instructional-plan", "action-status", "superaction"
 }
 PREDICATE_REFERENCES = {
     "question", "resolve", "findout", "raise", "bind", "proposition", "parameter", "query", "iterator", "validator",
@@ -199,7 +199,7 @@ class OntologyEvidence:
             self.report("DDD2_INCOMPLETE_DECLARATION", "Action reference must not be empty", element)
 
     def collect_alternatives_predicate(self, element):
-        if element.name != "plan" or "alternatives-predicate" not in element.attributes:
+        if element.name not in {"plan", "findout", "raise"} or "alternatives-predicate" not in element.attributes:
             return
         name = element.attributes["alternatives-predicate"]
         if not name.strip():
@@ -238,7 +238,8 @@ class OntologyEvidence:
         for child in element.children:
             if child.name == "ask-feature" and child.attributes.get("predicate", "").strip():
                 evidence = _record(self.predicates, child.attributes["predicate"], child)
-                evidence.constrain("feature-of", parent, child.location)
+                if "feature-of" not in evidence.explicit_attributes:
+                    evidence.constrain("feature-of", parent, child.location)
 
     def collect_markers(self, root):
         reserved = self.reserved_names

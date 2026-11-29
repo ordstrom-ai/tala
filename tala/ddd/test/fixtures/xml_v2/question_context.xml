@@ -1,0 +1,14 @@
+<domain version="2" id="question-context">
+  <question predicate="name" sort="string" always-relevant="true">
+    <hint><inform insist="true"><proposition predicate="message" sort="string" value="Please give a name"/></inform></hint>
+  </question>
+  <question predicate="location" sort="string"/>
+  <dependency predicate="location"><question predicate="name"/></dependency>
+  <plan id="collect">
+    <goal><perform action="collect"/></goal>
+    <content>
+      <findout question-type="yn-question"><proposition predicate="ready" sort="boolean"/></findout>
+      <findout predicate="location"/>
+    </content>
+  </plan>
+</domain>

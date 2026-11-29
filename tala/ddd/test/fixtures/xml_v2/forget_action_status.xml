@@ -1,0 +1,48 @@
+<domain version="2" id="forget-action-status">
+  <ontology name="ForgetActionStatus">
+    <action name="complete_action"/>
+    <action name="forget_action_status"/>
+    <action name="check_action_status"/>
+    <action name="press_power_button"/>
+    <action name="check_power_button"/>
+    <predicate name="checkpoint_press_power_button" sort="boolean"/>
+    <predicate name="status_still_present" sort="string"/>
+    <predicate name="status_forgotten" sort="string"/>
+  </ontology>
+  <plan id="top-menu">
+    <goal><perform action="top"/></goal>
+    <content><findout question-type="goal"/></content>
+  </plan>
+  <plan id="check-power-button">
+    <goal><perform action="check_power_button"/></goal>
+    <content>
+      <get-done action="press_power_button"/>
+      <forget predicate="checkpoint_press_power_button"/>
+      <findout question-type="yn-question"><proposition predicate="checkpoint_press_power_button"/></findout>
+    </content>
+  </plan>
+  <plan id="complete-action">
+    <goal><perform action="complete_action"/></goal>
+    <content><signal-action-completion/></content>
+  </plan>
+  <plan id="forget-action-status">
+    <goal><perform action="forget_action_status"/></goal>
+    <content>
+      <forget-shared><action-status action="complete_action" status="done"/></forget-shared>
+      <signal-action-completion/>
+    </content>
+  </plan>
+  <plan id="check-action-status">
+    <goal><perform action="check_action_status"/></goal>
+    <content>
+      <if>
+        <in-shared-commitments>
+          <action-status action="complete_action" status="done"/>
+        </in-shared-commitments>
+        <then><inform generate-end-turn="true"><proposition predicate="status_still_present" value="yes"/></inform></then>
+        <else><inform generate-end-turn="true"><proposition predicate="status_forgotten" value="yes"/></inform></else>
+      </if>
+      <signal-action-completion/>
+    </content>
+  </plan>
+</domain>

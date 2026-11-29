@@ -97,6 +97,10 @@ class TestDDDXMLV2Frontend:
         assert diagnostic.location.line > 0
         assert diagnostic.location.column > 0
 
+    def then_source_is_accepted(self):
+        assert self.result.domain is not None
+        assert self.result.diagnostics == ()
+
     def test_reports_duplicate_plan_ids_with_both_locations(self):
         self.given_plans(self.perform_plan("same", "first"), self.perform_plan("same", "second"))
 
@@ -337,6 +341,29 @@ class TestDDDXMLV2Frontend:
         self.then_source_is_rejected_with("DDD2_UNKNOWN_SERVICE_TARGET")
 
     @pytest.mark.parametrize(
+        "kind,name,invocation", [
+            ("action", "ConnectNumber", '<invoke-service-action name="ConnectNumber"/>'),
+            ("query", "greenwich-mean-time", '<invoke-service-query predicate="greenwich-mean-time"/>'),
+        ]
+    )
+    def test_accepts_explicitly_unbound_legacy_service_references(self, kind, name, invocation):
+        self.given_a_plan_with_an_explicitly_unbound_service_reference(kind, name, invocation)
+
+        self.when_the_v2_source_is_parsed()
+
+        self.then_the_unbound_service_reference_is_retained_without_a_target()
+
+    def given_a_plan_with_an_explicitly_unbound_service_reference(self, kind, name, invocation):
+        declarations = f'<unbound-service-operation kind="{kind}" name="{name}"/>'
+        self.given_plans(self.perform_plan("first", "call", invocation), declarations=declarations)
+
+    def then_the_unbound_service_reference_is_retained_without_a_target(self):
+        assert self.result.diagnostics == ()
+        assert self.result.domain is not None
+        unbound_operation, = self.result.domain.source.children_named("unbound-service-operation")
+        assert unbound_operation.attributes["kind"] in {"action", "query"}
+
+    @pytest.mark.parametrize(
         "target, code", [
             ("<target/>", "DDD2_MISSING_SERVICE_CONTRACT"),
             ("<target><frontend/></target>", "DDD2_INCOMPATIBLE_TARGET"),
@@ -382,16 +409,15 @@ class TestDDDXMLV2Frontend:
         assert migration_hint in diagnostic.message
         assert (diagnostic.location.line, diagnostic.location.column) == (line, column)
 
-    def test_rejects_the_removed_superaction_plan_metadata(self):
+    def test_accepts_a_plan_level_superaction_relationship(self):
         self.given_plans(
             '<plan id="p"><goal><perform action="collect-name"/></goal><content/>\n'
-            '  <superaction name="open-door"/>\n</plan>'
+            '  <superaction action="open-door"/>\n</plan>'
         )
 
         self.when_the_v2_source_is_parsed()
 
-        self.then_source_is_rejected_with("DDD2_REMOVED_METADATA")
-        self.then_removal_diagnostic_identifies("superaction", "explicit goal or plan transition", line=3, column=3)
+        self.then_source_is_accepted()
 
     @pytest.mark.parametrize(
         "plan", [

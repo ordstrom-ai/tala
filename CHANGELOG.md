@@ -3,6 +3,30 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD: compile authored top-menu plans in the experimental XML V2 compiler,
+  including `forget-all` and `findout` with `question-type="goal"`.
+  These use the existing reset and goal-question semantics.
+- DDD: compile `once`, `inform`, and `signal-action-completion` in V2 plan
+  content. `once` uses the markers assigned during ontology synthesis.
+- DDD: compile WH `bind` plan items in the experimental XML V2 named-plan
+  profile.
+- DDD: preserve named-plan `accommodate-without-feedback` behavior in the V2
+  compiler and source validator.
+- DDD: compile named-plan `signal-action-failure` items with their authored
+  reason and optional action.
+- DDD: compile KPQ findout questions, yes/no binds, and findout alternative
+  predicates in the experimental XML V2 named-plan profile.
+- DDD: preserve domain-level validator configuration sets in the V2 named-plan
+  compiler, separate from service-interface validator operations.
+- DDD: preserve ordered WH question alternative settings in the V2 named-plan
+  profile.
+- DDD: retain explicitly marked, unbound legacy service references without
+  inventing service targets.
+- DDD: compile named-plan `change-ddd` transitions in the experimental XML V2
+  profile.
+- DDD: preserve plan-level superaction relationships, restart-on-completion,
+  yes/no resolve and service-query questions, goal-question alternatives, and
+  literal preferred propositions in the experimental XML V2 profile.
 
 ## [31.17.0] - 2026-11-29
 - DDD: preserve named-plan accommodation policies in the experimental XML V2

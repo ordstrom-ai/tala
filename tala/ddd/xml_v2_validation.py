@@ -4,10 +4,11 @@ from tala.ddd.xml_v2_model import Diagnostic, goal_signature, named_plan_target,
 
 ROOT_CHILDREN = {
     "plan", "question", "ontology", "service-interface", "query", "iterator", "validator", "default-question",
-    "dependency"
+    "dependency", "unbound-service-operation"
 }
 PLAN_CHILDREN = {
-    "goal", "content", "preferred", "accommodation", "on-downdate", "on-completion", "downdate-condition"
+    "goal", "content", "preferred", "accommodation", "on-downdate", "on-completion", "downdate-condition",
+    "superaction"
 }
 PLAN_ITEMS = {
     "forget", "forget-shared", "forget-all", "forget-instructional-plan", "log", "greet", "invoke-service-query",
@@ -17,14 +18,16 @@ PLAN_ITEMS = {
 }
 BOOLEAN_ATTRIBUTES = {
     "preferred", "resume-feedback", "restart-on-completion", "feedback", "always-ground", "incremental", "verbalize",
-    "allow-goal-accommodation", "optional", "insist", "allow-answer-from-pcom", "allow-binding-yn-answers", "force",
-    "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq", "include-children"
+    "allow-goal-accommodation", "accommodate-without-feedback", "optional", "insist", "allow-answer-from-pcom",
+    "allow-binding-yn-answers", "force", "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq",
+    "include-children"
 }
 QUESTION_TYPES = {"wh-question", "yn-question", "alt-question", "kpq", "goal"}
 IMPLICIT_GOAL_ACTIONS = {"top", "up"}
 ROOT_ATTRIBUTES = {"version", "id", "name"}
 PLAN_ATTRIBUTES = {
-    "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate"
+    "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate",
+    "accommodate-without-feedback"
 }
 GOAL_TRANSITIONS = {"jumpto", "replace-goal", "signal-action-completion", "signal-action-failure", "change-ddd"}
 
@@ -73,6 +76,37 @@ class _SourceValidator:
         for name in ("ontology", "service-interface"):
             if len(root.children_named(name)) > 1:
                 self.report("DDD2_INVALID_STRUCTURE", f"Expected at most one {name}", root)
+        self.validate_unbound_service_operations(root)
+
+    def validate_unbound_service_operations(self, root):
+        declared_operations = {(operation.name, operation.attributes.get("name"))
+                               for interface in root.children_named("service-interface")
+                               for operation in interface.children}
+        unbound_operations = {}
+        for element in root.children_named("unbound-service-operation"):
+            self.validate_attributes(element, {"kind", "name"})
+            self.validate_children(element, set())
+            kind = element.attributes.get("kind", "")
+            name = element.attributes.get("name", "").strip()
+            if kind not in {"action", "query"} or not name:
+                self.report(
+                    "DDD2_INVALID_UNBOUND_SERVICE_OPERATION",
+                    "Unbound service operation requires kind action or query and a non-empty name", element
+                )
+                continue
+            key = kind, name
+            if key in unbound_operations:
+                self.report(
+                    "DDD2_INVALID_UNBOUND_SERVICE_OPERATION", f"Duplicate unbound service operation {name!r}", element,
+                    (unbound_operations[key].location, )
+                )
+            elif key in declared_operations:
+                self.report(
+                    "DDD2_INVALID_UNBOUND_SERVICE_OPERATION", f"Service operation {name!r} is both bound and unbound",
+                    element
+                )
+            else:
+                unbound_operations[key] = element
 
     def validate_id(self, element):
         value = element.attributes.get("id", "")
@@ -81,21 +115,15 @@ class _SourceValidator:
 
     def validate_children(self, element, allowed):
         for child in element.children:
-            if element.name == "plan" and child.name == "superaction":
-                self.report(
-                    "DDD2_REMOVED_METADATA",
-                    "V2 no longer supports superaction. Remove it; use an explicit goal or plan transition if needed.",
-                    child
-                )
-            elif child.name not in allowed:
+            if child.name not in allowed:
                 self.report("DDD2_UNSUPPORTED_ELEMENT", f"Unexpected {child.name} inside {element.name}", child)
 
     def validate_attributes(self, element, allowed):
         for name in element.attributes:
             if element.name == "domain" and name == "is-super-domain":
                 self.report(
-                    "DDD2_REMOVED_METADATA", "V2 no longer supports is-super-domain. Remove it; there is no replacement.",
-                    element
+                    "DDD2_REMOVED_METADATA",
+                    "V2 no longer supports is-super-domain. Remove it; there is no replacement.", element
                 )
             elif name not in allowed:
                 self.report("DDD2_UNKNOWN_ATTRIBUTE", f"Unexpected attribute {name} on {element.name}", element)
@@ -302,6 +330,8 @@ class _SourceValidator:
         operations = {(operation.name, operation.attributes.get("name"))
                       for interface in root.children_named("service-interface")
                       for operation in interface.children}
+        unbound_operations = {(element.attributes.get("kind"), element.attributes.get("name"))
+                              for element in root.children_named("unbound-service-operation")}
         for element in root.walk():
             if element.name == "invoke-service-action":
                 reference = "action", element.attributes.get("name")
@@ -309,7 +339,7 @@ class _SourceValidator:
                 reference = "query", element.attributes.get("predicate")
             else:
                 continue
-            if reference not in operations:
+            if reference not in operations and reference not in unbound_operations:
                 self.report("DDD2_UNKNOWN_SERVICE_TARGET", "Service operation has no explicit declaration", element)
 
     def validate_references(self, root):
