@@ -49,7 +49,9 @@ class ICM(Move):
         understanding_confidence=None,
         speaker=None,
         ddd_name=None,
-        perception_confidence=None
+        perception_confidence=None,
+        *,
+        accommodation_context=None,
     ):
         if content is None:
             return cls(
@@ -77,7 +79,8 @@ class ICM(Move):
             content_speaker=content_speaker,
             polarity=polarity,
             ddd_name=ddd_name,
-            perception_confidence=perception_confidence
+            perception_confidence=perception_confidence,
+            accommodation_context=accommodation_context,
         )
 
     def __eq__(self, other):
@@ -196,10 +199,11 @@ class IssueICM(ICM):
 
 
 class ICMWithContent(ICM):
-    def __init__(self, type_, content, content_speaker=None, *args, **kwargs):
+    def __init__(self, type_, content, content_speaker=None, *args, accommodation_context=None, **kwargs):
         ICM.__init__(self, type_, *args, **kwargs)
         self._content = content
         self._content_speaker = self._get_checked_content_speaker(content_speaker)
+        self._accommodation_context = accommodation_context
 
     def __eq__(self, other):
         try:
@@ -224,8 +228,15 @@ class ICMWithContent(ICM):
         return self._content_speaker
 
     @property
+    def accommodation_context(self):
+        return self._accommodation_context
+
+    @property
     def json_api_attributes(self):
-        return super().json_api_attributes + ["content_speaker"]
+        attributes = super().json_api_attributes + ["content_speaker"]
+        if self.accommodation_context is not None:
+            attributes.append("accommodation_context")
+        return attributes
 
     @property
     def json_api_relationships(self):
@@ -279,7 +290,10 @@ class ICMWithContent(ICM):
         return self.type_ == ICM.UND and self.polarity in [ICM.POS, ICM.INT]
 
     def as_dict(self):
-        return super().as_dict() | {"content": self.content, "content_speaker": self.content_speaker}
+        result = super().as_dict() | {"content": self.content, "content_speaker": self.content_speaker}
+        if self.accommodation_context is not None:
+            result["accommodation_context"] = self.accommodation_context
+        return result
 
 
 class CardinalSequencingICM(ICMWithContent):

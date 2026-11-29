@@ -213,9 +213,10 @@ compiled = XMLV2NamedPlanCompiler().compile(result.domain, synthesized.ontology,
 assert compiled.domain is not None, compiled.diagnostics
 ```
 
-This profile covers ordinary perform goals, bare WH questions, `findout`, `log`,
+This profile covers ordinary perform goals, WH resolve goals, `end-turn`, `findout`, `log`,
 Boolean preferences, `resume-feedback`, named `jumpto`, and explicit
-`replace-goal` by plan ID. `on-downdate` supports `findout`, `log`, and `end-turn`
+`replace-goal`. Both transitions currently require a perform plan ID.
+`on-downdate` supports `findout`, `log`, and `end-turn`
 so cleanup can ask a question and continue across a saved turn boundary.
 Unsupported executable syntax is rejected with source diagnostics rather than
 silently dropped. This does not change the package loader. The service
@@ -224,6 +225,25 @@ interface, if any, is compiled separately.
 Use `Domain.as_json_api_dict()` and `Domain.create_from_json_api_data()` to
 round-trip named plans. The legacy `Domain.as_dict()` and `as_json()` views are
 goal-indexed and show only one plan per goal.
+
+### Compiled accommodation policy
+
+The named-plan compiler preserves an optional `<accommodation>` policy for each
+named perform or resolve plan. `<blocked/>` disallows accommodation. Otherwise
+`<from-plan ref="…"/>` matches the exact selected plan for the top goal, and
+`<from-goal>` containing `<perform action="…"/>` or `<resolve predicate="…"/>`
+matches its semantic goal regardless of selected plan.
+An omitted policy, or a policy that only configures feedback, retains the
+legacy context rule. `feedback="false"` suppresses accommodation feedback,
+independently of that context rule.
+
+`Domain.get_accommodation_policy(goal, plan_id=None)` reads the compiled policy
+and returns `None` if omitted. Policies survive JSON:API round trips. The pure
+context check takes the literal top goal and the legacy context result; it
+does not inspect suspended goals, select plans, or perform grounding. The
+compiler does not perform accommodation. Consumers implementing feedback can
+attach optional source/target realization context to the accommodation ICM
+without changing its semantic expression.
 
 ## Limits
 

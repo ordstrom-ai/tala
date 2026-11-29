@@ -480,7 +480,7 @@ def _arguments_from_relationship(entry, included):
     return [parsed]
 
 
-def _create_icm_move(move_type, content, content_speaker, polarity, kwargs):
+def _create_icm_move(move_type, content, content_speaker, polarity, kwargs, accommodation_context):
     from tala.model.move_icm import ICM
 
     icm_kwargs = {
@@ -500,6 +500,7 @@ def _create_icm_move(move_type, content, content_speaker, polarity, kwargs):
             content=content,
             content_speaker=content_speaker,
             polarity=polarity,
+            accommodation_context=accommodation_context,
             **icm_kwargs,
         )
     else:
@@ -554,7 +555,7 @@ def _create_move_from_json_api_data(entry, included):
         ICM.REPORT_INFERENCE,
     }
     if move_type in icm_types:
-        return _create_icm_move(move_type, content, content_speaker, polarity, kwargs)
+        return _create_icm_move(move_type, content, content_speaker, polarity, kwargs, attributes.get("accommodation_context"))
 
     if move_type == Move.ANSWER:
         return Answer(content, **kwargs)

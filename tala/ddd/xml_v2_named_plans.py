@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 from math import isfinite
 
-from tala.ddd.xml_v2_model import Diagnostic, ParsedDomain
+from tala.ddd.xml_v2_model import Diagnostic, ParsedDomain, goal_signature
+from tala.model import speaker
+from tala.model.accommodation_policy import AccommodationPolicy
 from tala.model.action import has_valid_action_name_prefix
 from tala.model.domain import Domain
-from tala.model.goal import PerformGoal
+from tala.model.goal import PerformGoal, ResolveGoal
 from tala.model.ontology import Ontology
 from tala.model.plan import Plan
 from tala.model.plan_item import EndTurn, Findout, JumpTo, Log, ReplaceGoal
@@ -58,12 +60,12 @@ class _PlanBuilder:
         _check_shape(
             source,
             attributes={"id", "preferred", "resume-feedback"},
-            children={"goal", "content", "preferred", "on-downdate"}
+            children={"goal", "content", "preferred", "on-downdate", "accommodation"}
         )
         goal, = source.children_named("goal")
         content, = source.children_named("content")
-        _check_shape(goal, children={"perform"})
-        return {
+        _check_shape(goal, children={"perform", "resolve"})
+        definition = {
             "plan_id": plan.id,
             "goal": self.build_goal(plan.goal),
             "plan": Plan(reversed(self.build_items(content))),
@@ -71,15 +73,62 @@ class _PlanBuilder:
             "reraise_on_resume": plan.attributes.get("resume-feedback", "true") in TRUE_VALUES,
             "postplan": [item for block in source.children_named("on-downdate") for item in self.build_items(block)],
         }
+        policy_blocks = source.children_named("accommodation")
+        if policy_blocks:
+            definition["accommodation_policy"] = self.build_accommodation_policy(policy_blocks[0])
+        return definition
 
-    def build_goal(self, descriptor, selected_plan_id=None):
+    def build_goal(self, descriptor, selected_plan_id=None, *, allow_implicit=False):
+        if descriptor.name == "resolve":
+            _check_question(descriptor)
+            predicate = descriptor.attributes["predicate"]
+            if predicate not in self.ontology.predicates:
+                raise _UnsupportedSource(descriptor, f"Unknown accommodation or plan goal predicate {predicate!r}")
+            return ResolveGoal(self.ontology.create_wh_question(predicate), speaker.SYS, selected_plan_id)
         _check_shape(descriptor, attributes={"action"})
-        name = descriptor.attributes["action"]
+        name = descriptor.attributes.get("action", "")
         if not has_valid_action_name_prefix(name):
             raise _UnsupportedSource(descriptor, f"Invalid action name {name!r}")
-        if name in {"top", "up"}:
+        if name in {"top", "up"} and not allow_implicit:
             raise _UnsupportedSource(descriptor, "The recovery profile does not support authored top or up plans")
         return PerformGoal(self.ontology.create_action(name), selected_plan_id=selected_plan_id)
+
+    def build_accommodation_policy(self, block):
+        _check_shape(block, attributes={"feedback"}, children={"blocked", "from-plan", "from-goal"})
+        blockers = block.children_named("blocked")
+        for blocker in blockers:
+            _check_shape(blocker)
+        return AccommodationPolicy(
+            blocked=bool(blockers),
+            feedback=block.attributes.get("feedback", "true") in TRUE_VALUES,
+            from_plans=tuple(self.build_accommodation_source_plan(source) for source in block.children_named("from-plan")),
+            from_goals=tuple(self.build_accommodation_source_goal(source) for source in block.children_named("from-goal")),
+        )
+
+    def build_accommodation_source_plan(self, source):
+        _check_shape(source, attributes={"ref"})
+        plan_id = source.attributes.get("ref")
+        plan = self.plans_by_id.get(plan_id)
+        if plan is None:
+            raise _UnsupportedSource(source, f"Unknown accommodation source plan {plan_id!r}")
+        return self.build_goal(plan.goal, selected_plan_id=plan_id)
+
+    def build_accommodation_source_goal(self, source):
+        _check_shape(source, children={"perform", "resolve"})
+        if len(source.children) != 1:
+            raise _UnsupportedSource(source, "Accommodation from-goal requires exactly one perform or resolve descriptor")
+        descriptor, = source.children
+        if descriptor.name == "perform":
+            _check_shape(descriptor, attributes={"action"})
+            if not descriptor.attributes.get("action"):
+                raise _UnsupportedSource(descriptor, "Accommodation perform source requires an action")
+        else:
+            _check_question(descriptor)
+        signature = goal_signature(descriptor)
+        implicit = signature in {("perform", "top"), ("perform", "up")}
+        if not implicit and signature not in self.domain.goal_candidates:
+            raise _UnsupportedSource(descriptor, f"Unknown accommodation source goal {signature!r}")
+        return self.build_goal(descriptor, allow_implicit=implicit)
 
     def build_preference(self, source):
         conditional = source.children_named("preferred")
@@ -101,7 +150,7 @@ class _PlanBuilder:
 
     def build_items(self, block):
         if block.name == "content":
-            allowed = {"findout", "jumpto", "log", "replace-goal"}
+            allowed = {"end-turn", "findout", "jumpto", "log", "replace-goal"}
         else:
             allowed = {"end-turn", "findout", "log"}
         _check_shape(block, children=allowed)
@@ -133,6 +182,8 @@ class _PlanBuilder:
             raise _UnsupportedSource(item, f"Unknown named plan target {target_id!r}")
         if item.name == "replace-goal" and target_plan.goal.name != "perform":
             raise _UnsupportedSource(item, "Replacement requires a named perform plan in the recovery profile")
+        if item.name == "jumpto" and target_plan.goal.name != "perform":
+            raise _UnsupportedSource(item, "Named jumpto currently requires a perform target in the recovery profile")
         target = self.build_goal(target_plan.goal, selected_plan_id=target_id)
         return JumpTo(target) if item.name == "jumpto" else ReplaceGoal(target)
 

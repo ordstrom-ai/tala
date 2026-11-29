@@ -1121,7 +1121,10 @@ class NonCheckingJSONParser():
         if data.get("content"):
             content = self.parse(data["content"])
             content_speaker = data.get("content_speaker")
-            return ICM.create(ICM.ACCOMMODATE, content=content, content_speaker=content_speaker, **kwargs)
+            return ICM.create(
+                ICM.ACCOMMODATE, content=content, content_speaker=content_speaker,
+                accommodation_context=data.get("accommodation_context"), **kwargs
+            )
         else:
             return ICM(ICM.ACCOMMODATE, **kwargs)
 

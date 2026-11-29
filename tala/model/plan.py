@@ -125,6 +125,7 @@ class Plan(Stack, SemanticObject):
         unrestricted_accommodation=None,
         on_completion=None,
         plan_id=None,
+        accommodation_policy=None,
     ):
         if goal is None:
             plan_obj = JSONAPIObject("tala.model.plan", self.json_api_id)
@@ -164,6 +165,8 @@ class Plan(Stack, SemanticObject):
         obj = JSONAPIObject.create_from_dict(dict_)
         if plan_id is not None:
             obj.add_attribute("plan_id", plan_id)
+        if accommodation_policy is not None:
+            accommodation_policy.add_to_plan_resource(obj)
         if preferred is True:
             obj.add_attribute("preferred", True)
         elif preferred:

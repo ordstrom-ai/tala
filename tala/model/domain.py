@@ -2,9 +2,10 @@ import copy
 
 import tala.model
 from tala.model.proposition import PropositionSet
+from tala.model.accommodation_policy import AccommodationPolicy
 from tala.model.action import Action
 from tala.model.error import DomainError
-from tala.model.goal import PerformGoal, ResolveGoal, PERFORM
+from tala.model.goal import Goal, PerformGoal, ResolveGoal, PERFORM
 from tala.model.question import KnowledgePreconditionQuestion, Question
 from tala.model import speaker
 from tala.model.plan import Plan, InvalidPlansException
@@ -86,6 +87,9 @@ class Domain(AsJSONMixin, JSONAPIMixin):
 
                 if "plan_id" in plan_data["attributes"]:
                     definition["plan_id"] = plan_data["attributes"]["plan_id"]
+                accommodation_policy = AccommodationPolicy.from_plan_resource(plan_data, included)
+                if accommodation_policy is not None:
+                    definition["accommodation_policy"] = accommodation_policy
                 yield definition
 
         def create_dependency(dependency_data, included):
@@ -472,7 +476,7 @@ class Domain(AsJSONMixin, JSONAPIMixin):
                 actual_plan.as_json_api_dict(
                     goal, preferred, accommodate_without_feedback, restart_on_completion, reraise_on_resume,
                     max_answers, alternatives_predicate, postplan, downdate_conditions, superactions,
-                    unrestricted_accommodation, on_completion, plan.get("plan_id")
+                    unrestricted_accommodation, on_completion, plan.get("plan_id"), plan.get("accommodation_policy")
                 )
             )
 
@@ -543,6 +547,9 @@ class Domain(AsJSONMixin, JSONAPIMixin):
     def get_plan(self, goal, plan_id=None):
         plan_info = self._get_plan_info(goal, plan_id)
         return plan_info["plan"]
+
+    def get_accommodation_policy(self, goal: Goal, plan_id: str | None = None) -> AccommodationPolicy | None:
+        return self._get_plan_info(goal, plan_id).get("accommodation_policy")
 
     def get_goal_for_plan_id(self, plan_id):
         try:

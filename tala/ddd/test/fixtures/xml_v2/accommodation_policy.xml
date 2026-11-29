@@ -1,0 +1,56 @@
+<domain version="2" id="reception-policy">
+  <plan id="open-door">
+    <goal><perform action="open_door"/></goal>
+    <content/>
+  </plan>
+  <plan id="open-door-alternate">
+    <goal><perform action="open_door"/></goal>
+    <content/>
+  </plan>
+  <plan id="greet">
+    <goal><perform action="greet_visitor"/></goal>
+    <content/>
+  </plan>
+  <plan id="collect-name">
+    <goal><perform action="collect_name"/></goal>
+    <accommodation feedback="false">
+      <from-plan ref="open-door"/>
+      <from-goal><perform action="greet_visitor"/></from-goal>
+    </accommodation>
+    <content><findout predicate="visitor_name" sort="person_name"/></content>
+  </plan>
+  <plan id="collect-badge">
+    <goal><perform action="collect_name"/></goal>
+    <accommodation><blocked/></accommodation>
+    <content><findout predicate="badge_id" sort="string"/></content>
+  </plan>
+  <plan id="silent-default">
+    <goal><perform action="take_note"/></goal>
+    <accommodation feedback="false"/>
+    <content/>
+  </plan>
+  <plan id="resolve-price">
+    <goal><resolve predicate="price" sort="string"/></goal>
+    <content/>
+  </plan>
+  <plan id="resolve-price-alternate">
+    <goal><resolve predicate="price"/></goal>
+    <accommodation><blocked/></accommodation>
+    <content/>
+  </plan>
+  <plan id="resolve-location">
+    <goal><resolve predicate="location" sort="string"/></goal>
+    <accommodation feedback="false">
+      <from-plan ref="resolve-price"/>
+      <from-goal><perform action="greet_visitor"/></from-goal>
+    </accommodation>
+    <content><findout predicate="visitor_name"/></content>
+  </plan>
+  <plan id="collect-from-resolve">
+    <goal><perform action="collect_from_resolve"/></goal>
+    <accommodation>
+      <from-goal><resolve predicate="price"/></from-goal>
+    </accommodation>
+    <content/>
+  </plan>
+</domain>
