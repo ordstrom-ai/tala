@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<domain version="2" id="visitor-reception">
+  <question predicate="visitor-name" sort="person_name"/>
+
+  <plan id="open-door">
+    <goal><perform action="open-door"/></goal>
+    <content>
+      <once id="open-door-name-collected">
+        <jumpto plan="collect-name-by-asking"/>
+      </once>
+      <invoke-service-action name="OpenDoor"/>
+      <signal-action-completion postconfirm="false"/>
+    </content>
+    <on-downdate>
+      <forget predicate="open-door-name-collected"/>
+    </on-downdate>
+  </plan>
+
+  <plan id="collect-name-by-asking" preferred="true" resume-feedback="false">
+    <goal><perform action="collect-visitor-name"/></goal>
+    <accommodation feedback="true">
+      <from-plan ref="open-door"/>
+    </accommodation>
+    <content>
+      <if>
+        <has-value predicate="badge-id"/>
+        <then>
+          <replace-goal plan="collect-name-using-badge"/>
+        </then>
+      </if>
+      <findout predicate="visitor-name"/>
+      <signal-action-completion postconfirm="false"/>
+    </content>
+  </plan>
+
+  <plan id="collect-name-using-badge">
+    <goal><perform action="collect-visitor-name"/></goal>
+    <accommodation feedback="true">
+      <from-plan ref="open-door"/>
+    </accommodation>
+    <content>
+      <findout predicate="badge-id" sort="string"/>
+      <invoke-service-query predicate="visitor-name"/>
+      <findout predicate="visitor-name"/>
+      <signal-action-completion postconfirm="false"/>
+    </content>
+  </plan>
+
+  <service-interface>
+    <query name="visitor-name">
+      <parameters>
+        <parameter predicate="badge-id"/>
+      </parameters>
+      <target><http endpoint="https://example.invalid/visitor-name"/></target>
+    </query>
+    <action name="OpenDoor">
+      <parameters>
+        <parameter predicate="visitor-name"/>
+      </parameters>
+      <failure-reasons/>
+      <target><http endpoint="https://example.invalid/open-door"/></target>
+    </action>
+  </service-interface>
+</domain>
