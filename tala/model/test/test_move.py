@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from tala.model.common import Modality
 from tala.model import speaker
+from tala.model.action import Action
 from tala.model.move_base import Move, Report, Ask
 from tala.model.move_icm import ICM, CardinalSequencingICM
 from tala.model.proposition import ServiceResultProposition, PredicateProposition
@@ -781,6 +782,33 @@ class MoveTestsFromTdmLib(LibTestCase):
 
 
 class TestICMs(object):
+    def test_accommodation_context_round_trips_without_changing_the_icm_meaning(self):
+        self.given_accommodation_feedback_for_a_named_source_and_target()
+
+        self.when_accommodation_feedback_is_restored_from_json_api()
+
+        self.then_realization_context_is_preserved_without_changing_the_semantic_expression()
+
+    def given_accommodation_feedback_for_a_named_source_and_target(self):
+        self.accommodation_context = {
+            "source": {"ddd": "reception", "goal": "perform(open_desk)", "plan_id": "desk"},
+            "target": {"ddd": "reception", "goal": "perform(record_note)", "plan_id": "note"},
+        }
+        self.accommodation_feedback = ICM.create(
+            ICM.ACCOMMODATE, content=Action("record_note", "reception"),
+            accommodation_context=self.accommodation_context,
+        )
+
+    def when_accommodation_feedback_is_restored_from_json_api(self):
+        serialized = self.accommodation_feedback.as_json_api_dict()
+        self.restored_feedback = json_api.create_from_json_api_data(
+            serialized["data"], json_api.IncludedObject(serialized["included"])
+        )
+
+    def then_realization_context_is_preserved_without_changing_the_semantic_expression(self):
+        assert self.restored_feedback.accommodation_context == self.accommodation_context
+        assert self.restored_feedback.as_semantic_expression() == "icm:accommodate:record_note"
+
     def setup_method(self):
         self._move = None
         self._actual_result = None

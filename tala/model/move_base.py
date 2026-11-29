@@ -527,6 +527,9 @@ def _json_api_id_hash(move):
     content_speaker = getattr(move, "content_speaker", None)
     if content_speaker is not None:
         payload["content_speaker"] = content_speaker
+    accommodation_context = _safe_attr(move, "accommodation_context")
+    if accommodation_context is not None:
+        payload["accommodation_context"] = accommodation_context
     ontology_name = _safe_attr(move, "ontology_name")
     if ontology_name is not None:
         payload["ontology_name"] = ontology_name
