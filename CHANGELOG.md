@@ -3,13 +3,15 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.15.0] - 2026-11-29
 - Utilities: add `tala.utils.output_generation_protocol` with versioned
   request/result schemas and validation for proposal-scoped generation control.
   Reject malformed identities, mismatched scopes and inconsistent status fields.
 - DDD: add an experimental XML V2 source front end with named plan definitions,
   ordered goal candidates, reference validation, and source-located diagnostics.
   It returns non-executable source data; V1 loading is unchanged. Ontology
-  synthesis and DME integration are not included.
+  synthesis and executable runtime support are not included.
 - Interaction testing: add `IncrementalTDMClient` and the
   `incremental_speech_content` test-case entry for scripted hypothesis updates,
   utterance finalization, and acknowledgement timing before the normal TDM turn.
@@ -18,8 +20,8 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   These scripts must explicitly set the test-case option `incremental_input: true`.
   `TDMClient.start_session(..., incremental_input=True)` sends the matching
   startup opt-in; ordinary session starts retain their original wire payload.
-- DDD: add perform-goal replacement and completion-only follow-up hooks. TDM
-  runtime support is required before DDDs can use these constructs.
+- Interaction testing: respect the returned session identifier and per-session
+  streaming endpoint when supplied.
 
 ## [31.14.0] - 2026-11-24
 - DDD: add perform-goal replacement (`replace_goal`) and completion-only

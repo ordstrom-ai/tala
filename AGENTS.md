@@ -5,6 +5,29 @@
 > This includes documentation-only changes and overrides older guidance below.
 # Guide for agentic coding tools in this repo.
 
+## Public package scope
+
+- Tala is a public Python library and developer toolkit published on PyPI.
+  Treat all tracked code, tests, documentation, changelog/release notes, commit
+  messages and PR descriptions as public material.
+- Add reusable public APIs, data models, parsing/validation utilities, generic
+  protocol/client helpers, synthetic examples and consumer-independent tests.
+  Reuse by multiple private applications alone is not sufficient reason to add
+  an application-specific feature here; it must make sense as a public API.
+- Do not add private consumer architecture, service implementation/orchestration,
+  private endpoints/settings, internal work-item links, deployment routing or
+  cross-repository operational coordination. Keep those in private repositories.
+- Service-integration fixtures that depend on private source checkouts or
+  private backend behavior belong in the relevant private consumer repository,
+  not in Tala's tests or source distribution. Public Tala APIs and modules may
+  be documented by name; private consumer details must not be included.
+- Release notes describe user-visible package changes and public compatibility
+  limits only. Keep internal rollout plans, consumer pin coordination and
+  workstation-specific verification notes outside the public repository.
+- Review both built wheels and source distributions before publication.
+  Tests excluded from a runtime wheel may still be shipped in the source
+  distribution; packaging exclusions are not a substitute for content review.
+
 ## GitHub review and package-release policy
 
 - The canonical repository is `ordstrom-ai/tala`; use pull requests against
@@ -97,10 +120,6 @@ Follow the shared maintainability and Python conventions in `../AGENTS.md`.
 - `tala/__init__.py` exposes package-level names; keep it stable.
 - New modules should live under the relevant subpackage (`ddd`, `model`,
   `utils`, `log`, `service`).
-- Tala is public. Keep proposed code, tests, documentation, changelog entries,
-  commit messages and PR descriptions free of private component architecture,
-  internal work-item links and deployment/integration details. Keep those notes
-  in the private consumer repositories instead.
 
 ### Tests
 - Tests are in `tala/**/test` or `tala/**/test/**.py`.

@@ -85,7 +85,7 @@ class TestIncrementalTDMClient:
 
     def then_the_invalid_acknowledgement_is_rejected(self):
         assert self.event_error is not None
-        assert self.event_error.args == ("Pipeline returned an invalid utterance-event acknowledgement.", )
+        assert self.event_error.args == ("The response contains an invalid utterance-event acknowledgement.", )
 
 
 class FakeTDMClient:

@@ -56,11 +56,11 @@ This is a compiler **front end**, not complete V2 support:
 
 - No ontology synthesis, individual creation, or inferred-sort warnings yet.
 - No `Domain`, runtime `Goal`, or executable `Plan` construction.
-- No loader routing, compiled JSON/API compatibility, or DME integration.
+- No loader routing or compiled JSON/API compatibility.
 - No plan selection, accommodation, resumption, replacement, or service execution.
 - No automatic alternative-plan retry or answer-availability ranking.
 - Not every nested statement/type constraint has semantic validation yet.
 
-Successful parsing must not be advertised as proof that a dialogue is executable
-or compatible with a deployed DME. The existing resolve-target `jumpto` runtime
-inconsistency must be addressed separately before runtime support is claimed.
+Successful parsing must not be advertised as proof that a dialogue is executable.
+This front end reads and validates source definitions; it does not provide
+runtime execution.

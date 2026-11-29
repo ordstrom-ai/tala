@@ -96,7 +96,7 @@ def _validate_event_acknowledgement(response, event):
         expected_utterance_status = "finalized" if event["event_type"] == UTTERANCE_FINALIZED else "open"
         if acknowledgement["turn_status"] != "open" or \
                 acknowledgement["utterance_status"] != expected_utterance_status:
-            raise ValueError("Pipeline returned an unexpected utterance-event status.")
+            raise ValueError("The response contains an unexpected utterance-event status.")
         for field in (
             "event_id",
             "event_type",
@@ -105,7 +105,7 @@ def _validate_event_acknowledgement(response, event):
             "sequence",
         ):
             if acknowledgement[field] != event[field]:
-                raise ValueError("Pipeline acknowledged a different utterance event.")
+                raise ValueError("The response acknowledged a different utterance event.")
     except (KeyError, TypeError, ValueError) as error:
-        raise InvalidResponseError("Pipeline returned an invalid utterance-event acknowledgement.") from error
+        raise InvalidResponseError("The response contains an invalid utterance-event acknowledgement.") from error
     return acknowledgement, session
