@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<domain version="2" id="implicit-ontology">
+  <question predicate="visitor-name" sort="person_name"/>
+  <plan id="greet">
+    <goal><perform action="greet-visitor"/></goal>
+    <content>
+      <if>
+        <has-value predicate="visitor-name"/>
+        <then>
+          <inform><proposition predicate="greeting" value="welcome"/></inform>
+        </then>
+      </if>
+      <signal-action-completion postconfirm="false"/>
+    </content>
+  </plan>
+</domain>

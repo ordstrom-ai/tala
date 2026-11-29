@@ -3,6 +3,11 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD: add separate XML V2 ontology synthesis from the parsed source, preserving
+  explicit types and metadata, declaring inline nominal values, and generating
+  collision-safe nominal sorts and Boolean `once` markers. Results include
+  inferred-declaration provenance and source-located conflicts and empty-sort
+  warnings. No service calls, executable plans, or loader changes are added.
 
 ## [31.15.0] - 2026-11-29
 - Utilities: add `tala.utils.output_generation_protocol` with versioned

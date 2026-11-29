@@ -33,7 +33,8 @@ assert result.domain.goal_candidates[("perform", "collect-name")] == ("ask-name"
 - `plan_references` records named references with their owning plan, referenced
   plan ID, operation, and source location. Forward references are supported.
 - `questions` exposes shared source question declarations. Their signatures are
-  structural; type-aware canonicalization belongs to the later synthesis phase.
+  structural, not fully type-normalized. Full semantic question canonicalization
+  remains a later compiler step.
 
 Element attributes and child sequences are read-only. XML data and semantic
 identifiers are not case-folded or underscore/dash-normalized.
@@ -50,17 +51,109 @@ duplicate IDs/questions/service names, named and goal references, target-kind
 constraints, explicit service inputs/bindings, and selected lifecycle conflicts.
 Independent errors are collected without emitting a partial domain.
 
+## Ontology synthesis
+
+`XMLV2OntologySynthesizer` consumes a successfully parsed domain and produces a
+real Tala `Ontology`. This is a separate, non-executing step:
+
+```python
+from tala.ddd.xml_v2_ontology import XMLV2OntologySynthesizer
+
+synthesized = XMLV2OntologySynthesizer().synthesize(result.domain)
+assert synthesized.ontology is not None
+assert synthesized.ontology.create_action("collect-name").name == "collect-name"
+```
+
+The result contains:
+
+- `ontology`: the ordinary Tala model, or `None` if synthesis reports errors.
+- `diagnostics`: source-located errors and warnings using the same `Diagnostic`
+  contract as parsing. Warnings do not prevent ontology construction.
+- `inferred_declarations`: immutable records with `kind`, `name`,
+  `source_locations`, and `reason`. Kinds are `sort`, `predicate`, `individual`,
+  `action`, and structurally inferred `feature` metadata. Explicit declarations
+  are not reported as inferred. On error, these records describe collected
+  inference evidence, not a valid partial ontology.
+- `marker_names`: a read-only mapping from each `once` source location to its
+  Boolean predicate name, for use by later plan compilation. Explicit IDs share
+  the same marker. Unnamed markers use document traversal order; names are
+  deterministic for an unchanged source and avoid authored symbols.
+
+Synthesis collects constraints across the whole source before assigning defaults.
+Consistent sort annotations on predicate uses, service input parameters, service
+query results, and enumeration members are preserved. A service query's `name`
+identifies its result predicate; service action names and endpoint strings do not
+declare ontology actions. Only explicitly listed service inputs are collected.
+Named `superaction` metadata contributes ontology actions, not service bindings.
+
+An untyped predicate receives its own nominal static sort, normally
+`<predicate>-sort`, with a numeric suffix when needed to avoid collisions. No
+built-in sort is guessed from a name or value: untyped `00123` and `true` remain
+named individuals. Shared sorts require explicit sort annotations; matching text
+alone does not equate predicate sorts. Declaration/use order does not change the
+resolved ontology declarations.
+
+Inline nominal values declare individuals, including in branches that have never
+executed, query conditions, enumerations, and random-selection lists. They do
+not assert runtime facts. Explicitly typed built-in values remain literals rather
+than nominal members. Scalar literals are checked locally; Boolean values accept
+XML Boolean forms `true`, `false`, `1`, and `0`. Media URLs are never fetched or
+inspected; media and domain-value validation belongs to later compilation.
+
+Optional inline ontology declarations use the V2 dash-separated vocabulary:
+
+```xml
+<ontology name="ReceptionOntology">
+  <sort name="visitor" dynamic="true"/>
+  <sort name="colour-sort"/>
+  <predicate name="goods" sort="visitor"/>
+  <predicate name="colour" sort="colour-sort"
+             feature-of="goods" multiple-instances="true"/>
+  <individual name="red" sort="colour-sort"/>
+  <action name="collect-name"/>
+</ontology>
+```
+
+Omitted ontology names default to the root ID. Explicit sorts preserve their
+dynamic flag; predicates preserve feature parents and multiplicity. A predicate
+declaration may omit its sort and use the ordinary document-wide inference rule;
+an explicit individual requires both a name and a sort. Direct `ask-feature`
+references within a shared question supply that question's feature parent. There
+is no inference from naming conventions.
+
+Important synthesis diagnostics include:
+
+| Code | Meaning |
+| --- | --- |
+| `DDD2_CONFLICTING_SORTS` | A predicate has incompatible sort constraints. |
+| `DDD2_INDIVIDUAL_SORT_CONFLICT` | One nominal individual name has incompatible sorts. |
+| `DDD2_CONFLICTING_SORT_DECLARATIONS` | Explicit dynamic/static declarations disagree. |
+| `DDD2_CONFLICTING_FEATURES` / `DDD2_CONFLICTING_MULTIPLICITY` | Predicate metadata constraints disagree. |
+| `DDD2_AMBIGUOUS_ONTOLOGY_NAME` | A predicate collides with a sort or action. |
+| `DDD2_INCOMPLETE_DECLARATION` | Required declaration information is missing or empty. |
+| `DDD2_INVALID_DECLARATION` | An explicit declaration has unsupported structure or attributes. |
+| `DDD2_INVALID_INDIVIDUAL_NAME` / `DDD2_INVALID_LITERAL` | A nominal name or typed scalar value is invalid. |
+| `DDD2_BUILTIN_SORT_REDECLARATION` | A custom declaration attempts to redefine a built-in sort. |
+| `DDD2_INVALID_FEATURE` | A predicate is declared as its own feature parent. |
+| `DDD2_EMPTY_GENERATED_SORT` | Warning: a generated static sort has no members. |
+
+Conflicts include related source locations. Empty-sort warnings cover generated
+nominal sorts and custom sorts named by annotations without an explicit sort
+declaration. Explicit empty sorts do not produce this warning. Empty-sort warnings
+are suppressed when errors already prevent ontology construction.
+
+The file-backed tests use `tala/ddd/test/fixtures/xml_v2/visitor_reception.xml` and
+`tala/ddd/test/fixtures/xml_v2/implicit_ontology.xml` with network access forbidden.
+
 ## Limits
 
 This is a compiler **front end**, not complete V2 support:
 
-- No ontology synthesis, individual creation, or inferred-sort warnings yet.
 - No `Domain`, runtime `Goal`, or executable `Plan` construction.
 - No loader routing or compiled JSON/API compatibility.
 - No plan selection, accommodation, resumption, replacement, or service execution.
 - No automatic alternative-plan retry or answer-availability ranking.
 - Not every nested statement/type constraint has semantic validation yet.
 
-Successful parsing must not be advertised as proof that a dialogue is executable.
-This front end reads and validates source definitions; it does not provide
-runtime execution.
+Successful parsing or ontology synthesis does not establish that a dialogue is
+executable. These steps do not provide runtime execution.
