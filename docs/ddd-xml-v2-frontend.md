@@ -156,15 +156,58 @@ are suppressed when errors already prevent ontology construction.
 The file-backed tests use `tala/ddd/test/fixtures/xml_v2/visitor_reception.xml` and
 `tala/ddd/test/fixtures/xml_v2/implicit_ontology.xml` with network access forbidden.
 
+## Service-interface compilation
+
+After parsing and successfully synthesizing the ontology, compile the service
+contracts from the same document:
+
+```python
+from tala.ddd.xml_v2_service_interface import XMLV2ServiceInterfaceCompiler
+
+contracts = XMLV2ServiceInterfaceCompiler().compile(result.domain, synthesized.ontology)
+assert contracts.service_interface is not None, contracts.diagnostics
+```
+
+An optional `<service-interface>` section declares `action`, `query`, and
+`validator` operations. Each operation needs exactly one explicit `<target>`
+and one `<parameters>` block. Use `<parameters/>` for zero inputs. For example:
+
+```xml
+<service-interface>
+  <query name="visitor-name" sort="person_name">
+    <parameters><parameter predicate="badge-id" sort="string"/></parameters>
+    <target><http endpoint="https://example.invalid/visitor-name"/></target>
+  </query>
+</service-interface>
+```
+
+- Queries name their result predicate. Inputs name predicates explicitly and
+  retain their declared order. An optional `sort` annotation on a query or
+  parameter must agree with the synthesized ontology. Predicate multiplicity
+  remains in the ontology.
+- Parameters default to required and `format="value"`. XML Boolean `optional`
+  and the existing `format="grammar_entry"` value are supported. HTTP payload
+  and fact-context behavior are unchanged.
+- Actions can use HTTP or frontend targets. Queries and validators require HTTP.
+  HTTP actions can declare `<failure-reasons>` containing named
+  `<failure-reason>` elements. Frontend actions cannot declare failure reasons.
+
+Compilation returns the existing Tala `ServiceInterface` model (empty if no
+operations are declared), a read-only `operation_locations` map keyed by
+`(kind, name)`, and source-located `diagnostics`. Invalid contracts return no
+partial interface. Duplicate parameters and failure reasons report both source
+locations. No service calls are made, and endpoints are not contacted or
+discovered.
+
 ## Limits
 
 This is a compiler **front end**, not complete V2 support:
 
 - No `Domain`, runtime `Goal`, or executable `Plan` construction.
-- No loader routing or compiled JSON/API compatibility.
+- No loader routing or compiled JSON/API support for a complete V2 DDD.
 - No plan selection, accommodation, resumption, replacement, or service execution.
 - No automatic alternative-plan retry or answer-availability ranking.
 - Not every nested statement/type constraint has semantic validation yet.
 
-Successful parsing or ontology synthesis does not establish that a dialogue is
-executable. These steps do not provide runtime execution.
+Successful parsing, ontology synthesis, and service-interface compilation do not
+establish that a dialogue is executable. These steps do not provide runtime execution.
