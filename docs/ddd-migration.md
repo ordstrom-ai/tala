@@ -99,8 +99,9 @@ V1 loading, add automatic V2 package loading, verify a remote runtime version,
 or enable new V2 accommodation/lifecycle policies. A runtime with the matching
 V2 compilation and execution capabilities is required to adopt the output.
 
-The policy consolidation and migration command are not included in Tala
-31.18.0. The updated V2 compiler rejects `accommodate-without-feedback`. Use the
-updated compiler/model with a runtime that reads the effective policy for both
+The policy consolidation and migration command are introduced in Tala 31.19.0;
+they are not included in 31.18.0. The V2 compiler rejects
+`accommodate-without-feedback`. Use the updated compiler/model with a runtime
+that reads the effective policy for both
 feedback and interpretation ranking; replacing the attribute while retaining an
 older runtime is not sufficient to preserve behavior.
