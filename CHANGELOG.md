@@ -3,6 +3,8 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.19.0] - 2026-11-30
 - DDD V2: use `<accommodation feedback="…"/>` as the sole accommodation
   feedback policy. Reject the former `accommodate-without-feedback` plan
   attribute with conversion guidance. Add `Domain.accommodation_feedback_enabled`
