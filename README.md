@@ -73,7 +73,8 @@ tala-migrate-ddd path/to/ddd.config.json --output domain-v2.xml
 Inputs are preserved, existing output paths are refused, and unsupported
 constructs are diagnosed rather than dropped. See the
 [migration guide](docs/ddd-migration.md) for the CLI, reusable Python API, and
-compatibility limits. This does not enable automatic V2 package loading.
+compatibility limits. To select the reviewed V2 document through the ordinary
+package loaders, see [V2 package loading](docs/ddd-v2-loading.md).
 
 ## Streaming pronunciation replacements
 

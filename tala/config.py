@@ -233,6 +233,7 @@ class DddConfig(Config):
     def fields():
         return {
             "ddd_bundle": OptionalConfigField(default_value=None),
+            "ddd_xml": OptionalConfigField(default_value=None),
             "device_module": OptionalConfigField(default_value=None),
             "rasa_nlu": OptionalConfigField(default_value={}),
             "use_rgl": OptionalConfigField(default_value=False),

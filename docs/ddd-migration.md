@@ -86,6 +86,12 @@ identify the component root when the legacy compiler does not provide a location
 
 ## Compatibility limits
 
+After reviewing the generated XML, the current development version can select it
+through ordinary package loaders with the explicit `ddd_xml` configuration
+setting. This loading support is newer than published Tala 31.19.0; see
+[V2 package loading](ddd-v2-loading.md). The migrator never changes source
+selection automatically.
+
 Generated documents are checked using the V2 front end, ontology synthesizer,
 named-plan compiler, and service-interface compiler in the installed Tala
 version. Unsupported or conflicting constructs block output rather than being
@@ -95,9 +101,9 @@ jumps, and question options outside the bounded V2 compiler profile.
 Successful compilation is not proof of dialogue equivalence. Run the generated
 document through the application's unchanged dialogue tests before adoption.
 Preserve V1 sources for comparison and rollback. The converter does not change
-V1 loading, add automatic V2 package loading, verify a remote runtime version,
-or enable new V2 accommodation/lifecycle policies. A runtime with the matching
-V2 compilation and execution capabilities is required to adopt the output.
+V1 loading or update the package configuration; `ddd_xml` selection is an
+explicit adoption step. It also does not verify a remote runtime version. Use a
+runtime with matching V2 compilation and execution capabilities.
 
 The policy consolidation and migration command are introduced in Tala 31.19.0;
 they are not included in 31.18.0. The V2 compiler rejects
