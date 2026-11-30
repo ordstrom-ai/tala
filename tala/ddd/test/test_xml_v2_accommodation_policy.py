@@ -84,7 +84,7 @@ class TestXMLV2AccommodationPolicy:
         assert source_goal.selected_plan_id is None
 
     @pytest.mark.parametrize(
-        "target_id,top_id,legacy_context_allowed,expected", [
+        "target_id,top_id,default_context_allowed,expected", [
             ("collect-name", "open-door", False, True),
             ("collect-name", "open-door-alternate", True, False),
             ("collect-name", "greet", False, True),
@@ -102,20 +102,20 @@ class TestXMLV2AccommodationPolicy:
         ]
     )
     def test_uses_the_supplied_top_goal_and_exact_plan_id_for_the_context_gate(
-        self, target_id, top_id, legacy_context_allowed, expected
+        self, target_id, top_id, default_context_allowed, expected
     ):
         self.given_the_accommodation_policy_file()
 
         self.when_the_named_plans_are_compiled()
-        self.when_the_policy_checks_the_top_goal(target_id, top_id, legacy_context_allowed)
+        self.when_the_policy_checks_the_top_goal(target_id, top_id, default_context_allowed)
 
         self.then_the_context_gate_has_the_expected_result(expected)
 
-    def when_the_policy_checks_the_top_goal(self, target_id, top_id, legacy_context_allowed):
+    def when_the_policy_checks_the_top_goal(self, target_id, top_id, default_context_allowed):
         domain = self.result.domain
         policy = domain.get_accommodation_policy(domain.get_goal_for_plan_id(target_id))
         top_goal = domain.get_goal_for_plan_id(top_id) if top_id is not None else None
-        self.allowed = policy.allows_context(top_goal, legacy_context_allowed=legacy_context_allowed)
+        self.allowed = policy.allows_context(top_goal, default_context_allowed=default_context_allowed)
 
     def then_the_context_gate_has_the_expected_result(self, expected):
         assert self.allowed is expected
@@ -167,3 +167,30 @@ class TestXMLV2AccommodationPolicy:
         assert "jumpto" in diagnostic.message and "perform" in diagnostic.message
         assert diagnostic.location.source_path == self.source_path
         assert diagnostic.location.line == 3
+
+
+class TestV2AccommodationFeedbackContract:
+    def test_v2_rejects_the_competing_v1_feedback_attribute(self):
+        self.given_v1_feedback_syntax_inside_a_v2_plan()
+
+        self.when_the_document_is_parsed()
+
+        self.then_the_attribute_is_rejected_with_policy_guidance()
+
+    def given_v1_feedback_syntax_inside_a_v2_plan(self):
+        self.source = '''<domain version="2" id="reception">
+  <plan id="collect" accommodate-without-feedback="true">
+    <goal><perform action="collect_name"/></goal><content/>
+  </plan>
+</domain>'''
+
+    def when_the_document_is_parsed(self):
+        self.parsed = DDDXMLV2Frontend().parse(self.source, source_path="reception-v2.xml")
+
+    def then_the_attribute_is_rejected_with_policy_guidance(self):
+        assert self.parsed.domain is None
+        diagnostic, = self.parsed.diagnostics
+        assert diagnostic.code == "DDD2_REMOVED_ACCOMMODATION_ATTRIBUTE"
+        assert diagnostic.location.source_path == "reception-v2.xml"
+        assert diagnostic.location.line == 2
+        assert '<accommodation feedback="false"/>' in diagnostic.message

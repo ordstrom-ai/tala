@@ -3,6 +3,16 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD V2: use `<accommodation feedback="…"/>` as the sole accommodation
+  feedback policy. Reject the former `accommodate-without-feedback` plan
+  attribute with conversion guidance. Add `Domain.accommodation_feedback_enabled`
+  for a unified feedback decision, and name the policy context-check keyword
+  `default_context_allowed`. V1 loading and feedback settings are unchanged.
+- DDD: add `tala-migrate-ddd` and `tala.ddd.migration.migrate_ddd` to convert
+  configured V1 XML components into one validated V2 XML document, preserving
+  semantic names, declarations, and supported plan behavior. Retain inputs,
+  refuse existing output paths, and report source-located blockers and notices.
+  JSON DDD conversion and automatic V2 package loading are not included.
 
 ## [31.18.0] - 2026-11-30
 - DDD: compile authored V2 plans with reset menus, one-time announcements,

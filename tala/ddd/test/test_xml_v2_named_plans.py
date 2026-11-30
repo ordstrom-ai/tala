@@ -110,7 +110,7 @@ class TestXMLV2NamedPlanCompiler:
 
         self.then_the_bind_item_retains_its_question_identity()
 
-    def test_compiles_accommodate_without_feedback_plan_metadata(self):
+    def test_compiles_feedbackless_accommodation_from_the_v2_policy(self):
         self.given_a_named_plan_with_silent_goal_accommodation()
 
         self.when_the_named_plans_are_compiled()
@@ -567,15 +567,16 @@ class TestXMLV2NamedPlanCompiler:
     def given_a_named_plan_with_silent_goal_accommodation(self):
         self.source_path = "silent-accommodation.xml"
         self.source = '''<domain version="2" id="silent-accommodation">
-  <plan id="collect" accommodate-without-feedback="true">
+  <plan id="collect">
     <goal><perform action="collect_ingredients"/></goal><content/>
+    <accommodation feedback="false"/>
   </plan>
 </domain>'''
 
     def then_the_goal_retains_its_silent_accommodation_policy(self):
         assert self.result.diagnostics == ()
         goal = self.result.domain.get_goal_for_plan_id("collect")
-        assert self.result.domain.goal_allows_accommodation_without_feedback(goal) is True
+        assert self.result.domain.accommodation_feedback_enabled(goal) is False
 
     def given_a_named_plan_with_a_wh_bind_item(self):
         self.source_path = "bind-question.xml"

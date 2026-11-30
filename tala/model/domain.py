@@ -551,6 +551,12 @@ class Domain(AsJSONMixin, JSONAPIMixin):
     def get_accommodation_policy(self, goal: Goal, plan_id: str | None = None) -> AccommodationPolicy | None:
         return self._get_plan_info(goal, plan_id).get("accommodation_policy")
 
+    def accommodation_feedback_enabled(self, goal: Goal) -> bool:
+        policy = self.get_accommodation_policy(goal)
+        if policy is not None:
+            return policy.feedback
+        return not self.goal_allows_accommodation_without_feedback(goal)
+
     def get_goal_for_plan_id(self, plan_id):
         try:
             plan_info = self._named_plans[plan_id]

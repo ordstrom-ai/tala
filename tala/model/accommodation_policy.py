@@ -11,11 +11,11 @@ class AccommodationPolicy:
     from_plans: tuple[Goal, ...] = ()
     from_goals: tuple[Goal, ...] = ()
 
-    def allows_context(self, top_goal: Goal | None, *, legacy_context_allowed: bool) -> bool:
+    def allows_context(self, top_goal: Goal | None, *, default_context_allowed: bool) -> bool:
         if self.blocked:
             return False
         if not self.from_plans and not self.from_goals:
-            return legacy_context_allowed
+            return default_context_allowed
         if top_goal is None:
             return False
         return top_goal in self.from_goals or any(
