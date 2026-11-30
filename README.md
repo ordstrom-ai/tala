@@ -32,6 +32,8 @@ between platform components.
 - **Interaction testing** — Utilities for testing dialogue interactions.
 - **Interactive command-line client** — `tala-interact`, for communicating with
   a running dialogue service.
+- **XML DDD migration** — `tala-migrate-ddd`, for converting V1 XML DDD sources
+  into a separate, validated V2 XML document.
 
 ## Installation
 
@@ -61,6 +63,17 @@ tala-interact "https://your-host/interact/your-id" --ddd my_ddd
 
 Replace the example URL with the endpoint provided by your dialogue-service
 deployment. The service must be running and accessible from your machine.
+
+## Migrate a V1 XML DDD
+
+```bash
+tala-migrate-ddd path/to/ddd.config.json --output domain-v2.xml
+```
+
+Inputs are preserved, existing output paths are refused, and unsupported
+constructs are diagnosed rather than dropped. See the
+[migration guide](docs/ddd-migration.md) for the CLI, reusable Python API, and
+compatibility limits. This does not enable automatic V2 package loading.
 
 ## Streaming pronunciation replacements
 

@@ -18,16 +18,14 @@ PLAN_ITEMS = {
 }
 BOOLEAN_ATTRIBUTES = {
     "preferred", "resume-feedback", "restart-on-completion", "feedback", "always-ground", "incremental", "verbalize",
-    "allow-goal-accommodation", "accommodate-without-feedback", "optional", "insist", "allow-answer-from-pcom",
-    "allow-binding-yn-answers", "force", "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq",
-    "include-children"
+    "allow-goal-accommodation", "optional", "insist", "allow-answer-from-pcom", "allow-binding-yn-answers", "force",
+    "generate-end-turn", "postconfirm", "dynamic", "multiple-instances", "kpq", "include-children"
 }
 QUESTION_TYPES = {"wh-question", "yn-question", "alt-question", "kpq", "goal"}
 IMPLICIT_GOAL_ACTIONS = {"top", "up"}
 ROOT_ATTRIBUTES = {"version", "id", "name"}
 PLAN_ATTRIBUTES = {
-    "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate",
-    "accommodate-without-feedback"
+    "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate"
 }
 GOAL_TRANSITIONS = {"jumpto", "replace-goal", "signal-action-completion", "signal-action-failure", "change-ddd"}
 
@@ -120,7 +118,13 @@ class _SourceValidator:
 
     def validate_attributes(self, element, allowed):
         for name in element.attributes:
-            if element.name == "domain" and name == "is-super-domain":
+            if element.name == "plan" and name == "accommodate-without-feedback":
+                self.report(
+                    "DDD2_REMOVED_ACCOMMODATION_ATTRIBUTE",
+                    'V2 uses an accommodation policy, not accommodate-without-feedback; '
+                    'use <accommodation feedback="false"/> to disable feedback or feedback="true" to enable it', element
+                )
+            elif element.name == "domain" and name == "is-super-domain":
                 self.report(
                     "DDD2_REMOVED_METADATA",
                     "V2 no longer supports is-super-domain. Remove it; there is no replacement.", element

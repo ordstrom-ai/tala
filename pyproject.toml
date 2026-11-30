@@ -39,6 +39,7 @@ Repository = "https://github.com/ordstrom-ai/tala"
 
 [project.scripts]
 tala-interact = "tala.cli.interact.console:main"
+tala-migrate-ddd = "tala.cli.migrate.console:main"
 
 [tool.setuptools]
 include-package-data = false

@@ -90,8 +90,7 @@ class _PlanBuilder:
         _check_shape(
             source,
             attributes={
-                "id", "preferred", "resume-feedback", "restart-on-completion", "accommodate-without-feedback",
-                "max-answers", "alternatives-predicate"
+                "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate"
             },
             children={
                 "goal", "content", "preferred", "on-downdate", "accommodation", "downdate-condition", "superaction"
@@ -116,9 +115,6 @@ class _PlanBuilder:
                 self.build_superaction(relationship) for relationship in source.children_named("superaction")
             ],
         }
-        if "accommodate-without-feedback" in source.attributes:
-            definition["accommodate_without_feedback"] = source.attributes["accommodate-without-feedback"
-                                                                           ] in TRUE_VALUES
         if "max-answers" in source.attributes:
             try:
                 max_answers = int(source.attributes["max-answers"])
