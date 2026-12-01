@@ -51,11 +51,8 @@ manually change the package version in `pyproject.toml` for a release.
    release tag. It checks that the exact tag commit passed the required `main`
    tests, builds a wheel and source distribution, verifies their versions, and
    publishes them using PyPI Trusted Publishing.
-5. Verify that the new version appears on PyPI. In a clean Python 3.12
-   environment, install `tala==X.Y.Z` and smoke-test importing the package and
-   the released feature. Do not replace the shared development environment's
-   dependencies to perform this check. Check the version-specific PyPI endpoint
-   if its latest-version listing has not refreshed yet.
+5. Verify that the new version appears on PyPI. Check the version-specific PyPI
+   endpoint if its latest-version listing has not refreshed yet.
 
 ## Documentation corrections after publication
 
