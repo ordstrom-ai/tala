@@ -3,6 +3,8 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.21.0] - 2026-12-01
 - DDD V2: accept retained inline alternatives on goal `findout` and `raise`
   items without restricting the open-ended goal question, preserving V1
   migration behavior. Multi-choice alternative questions remain explicit.
