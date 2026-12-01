@@ -22,12 +22,23 @@ class TestMigrationConstructs:
             '<findout type="yn_question" predicate="confirmed" force="true">'
             '<proposition predicate="visitor_name" value="Ada"/></findout>',
             '<findout type="wh_question" predicate="visitor_name" alts_predicate="visitor_name"/>',
+            '<findout type="wh_question" predicate="visitor_name" allow_answer_from_pcom="true"/>',
+            '<findout type="wh_question" predicate="visitor_name" allow_answer_from_pcom="false"/>',
+            '<findout type="yn_question" predicate="confirmed" allow_answer_from_pcom="true"/>',
+            '<findout type="goal" allow_answer_from_pcom="true"/>',
+            '<findout type="kpq" allow_answer_from_pcom="true">'
+            '<embedded_question type="wh_question" predicate="visitor_name"/></findout>',
+            '<findout type="alt_question" allow_answer_from_pcom="true">'
+            '<alt><perform action="target"/></alt>'
+            '<alt><resolve type="wh_question" predicate="visitor_name"/></alt></findout>',
             '<findout type="yn_question" predicate="confirmed"/>',
             '<findout type="kpq"><embedded_question type="wh_question" predicate="visitor_name"/></findout>',
             '<once id="asked_name"><findout type="wh_question" predicate="visitor_name"/></once>',
             '<if><has_value predicate="visitor_name"/><then><get_done action="target" step="2"/></then></if>',
             '<invoke_service_action name="Lookup" preconfirm="assertive" postconfirm="true" downdate_plan="true"/>',
             '<invoke_service_query type="yn_question"><proposition predicate="confirmed"/></invoke_service_query>',
+            '<greet/>',
+            '<if><has_value predicate="visitor_name"/><else><greet/></else></if>',
         ]
     )
     def test_compiled_plan_items_preserve_v1_behavior(self, tmp_path, content):
@@ -85,6 +96,66 @@ class TestMigrationConstructs:
         migrated_items = self.compilation.domain.get_plan(goal)
         original_items = self.v1_domain["plans"][0]["plan"]
         assert [item.as_dict() for item in migrated_items] == [item.as_dict() for item in original_items]
+
+    @pytest.mark.parametrize("item_name", ["findout", "raise"])
+    @pytest.mark.parametrize("question_type,option_count", [("goal", 1), ("goal", 2), ("alt_question", 2)])
+    def test_inline_menu_options_preserve_the_v1_question(self, tmp_path, item_name, question_type, option_count):
+        self.given_a_package_with_inline_menu_options(tmp_path, item_name, question_type, option_count)
+
+        self.when_the_v1_plan_is_compiled()
+        self.when_the_package_is_migrated_and_compiled()
+
+        self.then_the_compiled_plan_items_match_v1()
+        self.then_the_inline_menu_options_remain_at_their_original_site()
+
+    def given_a_package_with_inline_menu_options(self, tmp_path, item_name, question_type, option_count):
+        options = [
+            '<alt><perform action="target"/></alt>',
+            '<alt><resolve type="wh_question" predicate="visitor_name"/></alt>',
+        ][:option_count]
+        content = f'<{item_name} type="{question_type}">{"".join(options)}</{item_name}>'
+        self.given_a_package_with_plan_content(tmp_path, content)
+        self.menu_item_name = item_name
+        self.original_options = ET.fromstring(content).findall("alt")
+
+    def then_the_inline_menu_options_remain_at_their_original_site(self):
+        root = ET.fromstring(self.result.xml)
+        menu = root.find(f"plan/content/{self.menu_item_name}")
+        migrated_options = menu.findall("alt")
+        assert len(migrated_options) == len(self.original_options)
+        for original, migrated in zip(self.original_options, migrated_options, strict=True):
+            original_descriptor, = original
+            migrated_descriptor, = migrated
+            assert migrated_descriptor.tag == original_descriptor.tag
+            for attribute in ("action", "predicate"):
+                assert migrated_descriptor.attrib.get(attribute) == original_descriptor.attrib.get(attribute)
+        assert self.source.questions == ()
+
+    @pytest.mark.parametrize("end_turn", ["true", "false"])
+    def test_cleanup_announcements_preserve_v1_items_and_turn_boundaries(self, tmp_path, end_turn):
+        self.given_a_package_with_plan_content(tmp_path, '<findout predicate="visitor_name"/>')
+        self.given_a_cleanup_announcement(end_turn)
+
+        self.when_the_v1_plan_is_compiled()
+        self.when_the_package_is_migrated_and_compiled()
+
+        self.then_the_cleanup_items_and_their_order_match_v1()
+
+    def given_a_cleanup_announcement(self, end_turn):
+        cleanup = f'''<postplan>
+  <forget_shared predicate="visitor_name"/>
+  <inform generate_end_turn="{end_turn}"><proposition predicate="visitor_name" value="Ada"/></inform>
+</postplan>'''
+        self.domain_xml = self.domain_xml.replace('</plan></goal>', f'</plan>{cleanup}</goal>', 1)
+        self.write_sources()
+
+    def then_the_cleanup_items_and_their_order_match_v1(self):
+        assert self.result.xml is not None, self.result.diagnostics
+        assert self.compilation.diagnostics == ()
+        goal = self.compilation.domain.get_goal_for_plan_id("perform-collect_visitor_name")
+        migrated_cleanup = self.compilation.domain.get_postplan(goal)
+        original_cleanup = self.v1_domain["plans"][0]["postplan"]
+        assert [item.as_dict() for item in migrated_cleanup] == [item.as_dict() for item in original_cleanup]
 
     def test_question_settings_and_explicit_declarations_are_preserved(self, tmp_path):
         self.given_a_package_with_plan_content(tmp_path, '<findout type="wh_question" predicate="visitor_name"/>')

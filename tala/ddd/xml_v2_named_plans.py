@@ -16,7 +16,7 @@ from tala.model.ontology import Ontology
 from tala.model.plan import Plan
 from tala.model.plan_item import (
     Assume, AssumeIssue, AssumeShared, Bind, ChangeDDD, EndTurn, Findout, Forget, ForgetAll, ForgetInstructionalPlan,
-    ForgetShared, GoalPerformed, IfThenElse, GetDone, GoalAborted, InvokeDomainQuery, InvokeServiceAction,
+    ForgetShared, GoalPerformed, Greet, IfThenElse, GetDone, GoalAborted, InvokeDomainQuery, InvokeServiceAction,
     InvokeServiceQuery, Iterate, JumpTo, Log, Raise, ReplaceGoal, ResetDomainQuery
 )
 from tala.model.polarity import Polarity
@@ -107,7 +107,9 @@ class _PlanBuilder:
             "preferred": self.build_preference(source),
             "reraise_on_resume": plan.attributes.get("resume-feedback", "true") in TRUE_VALUES,
             "restart_on_completion": plan.attributes.get("restart-on-completion", "false") in TRUE_VALUES,
-            "postplan": [item for block in source.children_named("on-downdate") for item in self.build_items(block)],
+            "postplan": [
+                item for block in source.children_named("on-downdate") for item in self.build_cleanup_items(block)
+            ],
             "postconds": [
                 self.build_downdate_condition(block) for block in source.children_named("downdate-condition")
             ],
@@ -232,6 +234,7 @@ class _PlanBuilder:
                 "forget-instructional-plan",
                 "forget-shared",
                 "get-done",
+                "greet",
                 "if",
                 "inform",
                 "jumpto",
@@ -248,7 +251,7 @@ class _PlanBuilder:
                 "signal-action-failure",
             }
         else:
-            allowed = {"end-turn", "findout", "forget", "forget-shared", "jumpto", "log"}
+            allowed = {"end-turn", "findout", "forget", "forget-shared", "inform", "jumpto", "log"}
         _check_shape(block, attributes={"id"} if block.name == "once" else (), children=allowed)
         items = []
         for item in block.children:
@@ -258,12 +261,25 @@ class _PlanBuilder:
                 items.append(self.build_item(item))
         return items
 
+    def build_cleanup_items(self, block):
+        cleanup_plan = Plan(reversed(self.build_items(block)))
+        # V1 postplan serialization emits an unconditional, flattened item sequence.
+        return list(cleanup_plan)
+
     def build_item(self, item):
+        if item.name == "greet":
+            _check_shape(item)
+            return Greet()
         if item.name in {"findout", "raise"}:
-            question_attributes = {"alternatives-predicate"} if item.name == "findout" else ()
+            question_attributes = {"alternatives-predicate", "allow-answer-from-pcom"} if item.name == "findout" else ()
             question = self.build_raising_question(item, additional_attributes=question_attributes)
             if item.name == "findout":
-                return Findout(self.domain.name, question, alts_predicate=self.build_alternatives_predicate(item))
+                return Findout(
+                    self.domain.name,
+                    question,
+                    allow_answer_from_pcom=self.build_remembered_answer_policy(item),
+                    alts_predicate=self.build_alternatives_predicate(item),
+                )
             return Raise(self.domain.name, question)
         if item.name == "bind":
             _check_shape(
@@ -429,16 +445,29 @@ class _PlanBuilder:
     def build_raising_question(self, item, *, additional_attributes=()):
         question_type = item.attributes.get("question-type")
         if question_type == "goal":
-            _check_shape(item, attributes={"question-type"})
+            self.validate_inline_goal_alternatives(item, additional_attributes=additional_attributes)
+            # V1 inline options do not constrain the open-ended goal question.
             return WhQuestion(LambdaAbstractedGoalProposition())
         if question_type == "kpq":
-            _check_shape(item, attributes={"predicate", "sort", "question-type"})
+            _check_shape(item, attributes={"predicate", "sort", "question-type"} | set(additional_attributes))
             embedded_question = self.ontology.create_wh_question(self.get_source_predicate(item).name)
             return KnowledgePreconditionQuestion(embedded_question)
         if question_type in {"yn-question", "alt-question"}:
-            return self.build_question_identity(item)
+            return self.build_question_identity(item, additional_attributes=additional_attributes)
         _check_question(item, additional_attributes=additional_attributes)
         return self.ontology.create_wh_question(self.get_source_predicate(item).name)
+
+    def validate_inline_goal_alternatives(self, item, *, additional_attributes=()):
+        _check_shape(item, attributes={"question-type"} | set(additional_attributes), children={"alt"})
+        for alternative in item.children:
+            self.build_alternative(alternative)
+
+    @staticmethod
+    def build_remembered_answer_policy(item):
+        value = item.attributes.get("allow-answer-from-pcom", "false")
+        if value not in BOOLEAN_VALUES:
+            raise _UnsupportedSource(item, "allow-answer-from-pcom must be a Boolean")
+        return value in TRUE_VALUES
 
     def build_alternatives_predicate(self, item):
         name = item.attributes.get("alternatives-predicate")
@@ -571,7 +600,7 @@ class _PlanBuilder:
             )
             return WhQuestion(LambdaAbstractedGoalProposition())
         if question_type == "alt-question":
-            _check_shape(item, attributes={"question-type"}, children={"alt"})
+            _check_shape(item, attributes={"question-type"} | set(additional_attributes), children={"alt"})
             alternatives = [self.build_alternative(item) for item in item.children]
             if len(alternatives) < 2:
                 raise _UnsupportedSource(item, "Alternative question requires at least two alternatives")
