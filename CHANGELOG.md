@@ -3,6 +3,12 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD V2: accept retained inline alternatives on goal `findout` and `raise`
+  items without restricting the open-ended goal question, preserving V1
+  migration behavior. Multi-choice alternative questions remain explicit.
+- DDD V2: compile greetings in plan content and conditional branches, retain
+  cleanup announcements and their turn boundaries, and preserve explicit
+  `findout` permission to reuse a previously shared answer (`allow-answer-from-pcom`).
 
 ## [31.20.0] - 2026-12-01
 - DDD: load a unified V2 XML document through ordinary and extended package

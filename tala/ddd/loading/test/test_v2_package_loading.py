@@ -190,6 +190,39 @@ class TestV2PackageLoading:
         assert parameter.format == "value"
         assert parameter.is_optional is True
 
+    def test_greeting_memory_and_cleanup_survive_loading_and_serialization(self, tmp_path):
+        self.given_a_v2_package_with_greeting_memory_and_cleanup(tmp_path)
+
+        self.when_the_extended_package_is_loaded()
+        self.when_the_loaded_domain_is_serialized_and_restored()
+
+        self.then_greeting_memory_and_cleanup_survive_serialization()
+        self.then_loading_did_not_change_the_package_or_working_directory()
+
+    def given_a_v2_package_with_greeting_memory_and_cleanup(self, tmp_path):
+        self.given_a_unified_v2_reception_package(tmp_path)
+        source = '''<domain version="2" id="reception" name="ReceptionDomain">
+  <ontology name="ReceptionOntology"><predicate name="visitor_name" sort="string"/></ontology>
+  <plan id="collect"><goal><perform action="collect_visitor_name"/></goal>
+    <content><greet/><findout predicate="visitor_name" allow-answer-from-pcom="true"/></content>
+    <on-downdate><inform generate-end-turn="true">
+      <proposition predicate="visitor_name" value="Ada"/>
+    </inform></on-downdate>
+  </plan>
+</domain>'''
+        (self.package / "domain-v2.xml").write_text(source, encoding="utf-8")
+        self.package_before_loading["domain-v2.xml"] = source.encode("utf-8")
+
+    def then_greeting_memory_and_cleanup_survive_serialization(self):
+        goal = self.restored_domain.get_goal_for_plan_id("collect")
+        greeting, question = self.restored_domain.get_plan(goal).iter_stack()
+        assert greeting.type_ == "greet"
+        assert question.allow_answer_from_pcom is True
+        assert question.question.predicate.name == "visitor_name"
+        cleanup = self.restored_domain.get_postplan(goal)
+        assert [item.type_ for item in cleanup] == ["assume", "assume_issue", "end_turn"]
+        assert cleanup[-1].timeout == 0.0
+
     @pytest.mark.parametrize("filename", ["missing.xml"])
     def test_a_missing_selected_document_never_falls_back_to_v1(self, tmp_path, filename):
         self.given_a_migrated_xml_package(tmp_path)
@@ -247,7 +280,8 @@ class TestV2PackageLoading:
             ),
             ('<domain name="V1Domain"/>', "DDD2_UNSUPPORTED_VERSION"),
             (
-                '<domain version="2" id="reception"><plan id="bad"><goal><perform action="bad"/></goal><content><greet/></content></plan></domain>',
+                '<domain version="2" id="reception"><plan id="bad"><goal><perform action="bad"/></goal>'
+                '<content/><on-downdate><greet/></on-downdate></plan></domain>',
                 "DDD2_UNSUPPORTED_NAMED_PLAN_COMPILATION"
             ),
         ]

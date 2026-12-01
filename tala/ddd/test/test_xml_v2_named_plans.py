@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from tala.ddd.ddd_xml_v2_frontend import DDDXMLV2Frontend
 from tala.ddd.xml_v2_named_plans import XMLV2NamedPlanCompiler
 from tala.ddd.xml_v2_ontology import XMLV2OntologySynthesizer
@@ -762,7 +764,7 @@ class TestXMLV2NamedPlanCompiler:
         self.source_path = "unsupported.xml"
         self.source = '''<domain version="2" id="test">
   <plan id="test"><goal><perform action="greet"/></goal>
-    <content><greet/></content>
+    <content/><on-downdate><greet/></on-downdate>
   </plan>
 </domain>'''
 
@@ -772,6 +774,47 @@ class TestXMLV2NamedPlanCompiler:
         assert diagnostic.code == "DDD2_UNSUPPORTED_NAMED_PLAN_COMPILATION"
         assert diagnostic.location.source_path == self.source_path
         assert diagnostic.location.line == 3
+
+    @pytest.mark.parametrize("value", ["true", "1", "false", "0", None])
+    def test_findout_preserves_its_remembered_answer_policy(self, value):
+        self.given_a_findout_with_a_remembered_answer_policy(value)
+
+        self.when_the_named_plans_are_compiled()
+
+        self.then_the_findout_has_the_requested_remembered_answer_policy(value in {"true", "1"})
+
+    def given_a_findout_with_a_remembered_answer_policy(self, value):
+        policy = f' allow-answer-from-pcom="{value}"' if value is not None else ''
+        self.source_path = "remembered-answer.xml"
+        self.source = f'''<domain version="2" id="remembered-answer">
+  <ontology><predicate name="visitor_name" sort="string"/></ontology>
+  <plan id="collect"><goal><perform action="collect"/></goal>
+    <content><findout predicate="visitor_name"{policy}/></content>
+  </plan>
+</domain>'''
+
+    def then_the_findout_has_the_requested_remembered_answer_policy(self, expected_policy):
+        assert self.result.diagnostics == ()
+        goal = self.result.domain.get_goal_for_plan_id("collect")
+        findout, = self.result.domain.get_plan(goal)
+        assert findout.allow_answer_from_pcom is expected_policy
+
+    def test_findout_rejects_an_invalid_remembered_answer_policy(self):
+        self.given_a_findout_with_a_remembered_answer_policy("sometimes")
+
+        self.when_the_findout_source_is_parsed()
+
+        self.then_the_invalid_remembered_answer_policy_is_reported()
+
+    def when_the_findout_source_is_parsed(self):
+        self.parsed_policy_source = DDDXMLV2Frontend().parse(self.source, source_path=self.source_path)
+
+    def then_the_invalid_remembered_answer_policy_is_reported(self):
+        assert self.parsed_policy_source.domain is None
+        diagnostic, = self.parsed_policy_source.diagnostics
+        assert diagnostic.code == "DDD2_INVALID_BOOLEAN"
+        assert diagnostic.location.source_path == self.source_path
+        assert diagnostic.location.line == 4
 
     def test_reports_an_invalid_action_name_as_a_source_diagnostic(self):
         self.given_a_plan_whose_action_name_cannot_be_used_by_the_runtime()
