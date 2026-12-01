@@ -42,7 +42,7 @@ def _read_source(source, source_path):
 
 class DDDXMLV2Frontend:
     """Read source definitions without constructing an executable DDD."""
-    def parse(self, source: str, source_path: str = "<memory>") -> ParseResult:
+    def parse(self, source: str | bytes, source_path: str = "<memory>") -> ParseResult:
         root, diagnostics = _read_source(source, source_path)
         if root is None:
             return ParseResult(None, diagnostics)

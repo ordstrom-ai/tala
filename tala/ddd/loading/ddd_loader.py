@@ -6,13 +6,17 @@ from tala.model.ddd import DDD
 from tala.ddd.ddd_xml_compiler import DDDXMLCompiler, DomainCompiler as DomainXmlCompiler
 from tala.ddd.ddd_json_compiler import DDDJSONCompiler
 from tala.ddd.parser import Parser
+from tala.ddd.loading.xml_v2_loader import XMLV2LoadingError, load_xml_v2
+from tala.ddd.xml_v2_model import Diagnostic, SourceLocation
 from tala.model.domain import Domain
 from tala.model.ontology import Ontology
 from tala.utils import chdir
 
 
 class DDDLoaderException(Exception):
-    pass
+    def __init__(self, *arguments, diagnostics=()):
+        super().__init__(*arguments)
+        self.diagnostics = tuple(diagnostics)
 
 
 class DDDLoader(object):
@@ -209,6 +213,13 @@ class DDDLoader(object):
         path = os.path.join(os.getcwd(), self._name)
 
         with chdir.chdir(self._name):
+            xml_source = self._ddd_config.get("ddd_xml")
+            if xml_source is not None:
+                self._validate_xml_source_selection(path)
+                try:
+                    return load_xml_v2(self._name, xml_source, path)
+                except XMLV2LoadingError as error:
+                    raise DDDLoaderException(str(error), diagnostics=error.diagnostics) from error
             bundle_name = self._json_bundle_name()
             if bundle_name:
                 ddd_json = self._load_ddd_bundle()
@@ -238,3 +249,11 @@ class DDDLoader(object):
                 domain = self._compile_domain(ontology, parser, service_interface)
 
         return DDD(self._name, ontology, domain, service_interface, path)
+
+    def _validate_xml_source_selection(self, package_path):
+        if self._ddd_config.get("ddd_bundle"):
+            diagnostic = Diagnostic(
+                "DDD2_INVALID_SOURCE_SELECTION", "error", "Select ddd_xml or ddd_bundle, not both",
+                SourceLocation(os.path.join(package_path, "ddd.config.json"), 1, 1)
+            )
+            raise DDDLoaderException(diagnostic.message, diagnostics=(diagnostic, ))

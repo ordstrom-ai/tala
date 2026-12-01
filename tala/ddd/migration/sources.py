@@ -66,6 +66,11 @@ def read_xml_section(path, root_name):
 def load_v1_sources(config_path, ddd_name=None):
     path = Path(config_path).resolve()
     config = read_config(path)
+    if config.get("ddd_xml") is not None:
+        raise MigrationFailure(
+            "MIGRATION_UNSUPPORTED_SOURCE", "The configuration selects V2 XML; only V1 XML sources can be migrated",
+            SourceLocation(str(path), 1, 1)
+        )
     if config.get("ddd_bundle"):
         raise MigrationFailure(
             "MIGRATION_UNSUPPORTED_SOURCE",
