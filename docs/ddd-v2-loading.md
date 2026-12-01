@@ -1,8 +1,8 @@
 # Loading a V2 XML DDD package
 
-The current development version of Tala supports explicit V2 XML selection
-through its ordinary DDD package loaders. This support is newer than published
-Tala 31.19.0 and will be available in a subsequent release.
+Tala 31.20.0 adds explicit V2 XML selection through its ordinary and extended
+DDD package loaders. Tala 31.19.0 supports V2 compilation and migration but
+does not support this package-loading setting.
 
 Put the unified document in the package directory and select it in
 `ddd.config.json`:

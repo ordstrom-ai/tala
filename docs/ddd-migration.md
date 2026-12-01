@@ -86,11 +86,10 @@ identify the component root when the legacy compiler does not provide a location
 
 ## Compatibility limits
 
-After reviewing the generated XML, the current development version can select it
-through ordinary package loaders with the explicit `ddd_xml` configuration
-setting. This loading support is newer than published Tala 31.19.0; see
-[V2 package loading](ddd-v2-loading.md). The migrator never changes source
-selection automatically.
+After reviewing the generated XML, Tala 31.20.0 or later can select it through
+ordinary package loaders with the explicit `ddd_xml` configuration setting; see
+[V2 package loading](ddd-v2-loading.md). Tala 31.19.0 does not provide this loader
+setting. The migrator never changes source selection automatically.
 
 Generated documents are checked using the V2 front end, ontology synthesizer,
 named-plan compiler, and service-interface compiler in the installed Tala

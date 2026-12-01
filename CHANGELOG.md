@@ -3,11 +3,16 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+
+## [31.20.0] - 2026-12-01
 - DDD: load a unified V2 XML document through ordinary and extended package
   loaders when `ddd_xml` explicitly selects it. Preserve named plans, policies,
   ontology declarations, service contracts, and synthesized markers; report
   source-located errors and warnings without falling back to V1 components.
   V1 loading remains the default; JSON V2 is not supported.
+- DDD: reject conflicting `ddd_xml` and JSON bundle selections. Loading errors
+  expose structured diagnostics on `DDDLoaderException.diagnostics`; nonfatal
+  notices use `XMLV2LoadingWarning` with the original diagnostic attached.
 
 ## [31.19.0] - 2026-11-30
 - DDD V2: use `<accommodation feedback="…"/>` as the sole accommodation
