@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -8,9 +9,11 @@ from tala.ddd.xml_v2_ontology import XMLV2OntologySynthesizer
 from tala.model.action_status import Done
 from tala.model.goal import PerformGoal
 from tala.model.lambda_abstraction import LambdaAbstractedGoalProposition
+from tala.model.plan import Plan
 from tala.model import plan_item
 from tala.model.proposition import ActionStatusProposition, PredicateProposition
 from tala.model.question import WhQuestion, YesNoQuestion
+from tala.utils.json_api import IncludedObject
 
 RECOVERY_FIXTURE = Path(__file__).parent / "fixtures" / "xml_v2" / "named_plan_recovery.xml"
 
@@ -679,6 +682,97 @@ class TestXMLV2NamedPlanCompiler:
 
         self.then_the_two_name_collection_candidates_are_retained()
         self.then_the_replacement_targets_a_distinct_named_plan_for_the_same_goal()
+
+    def test_compiles_decision_scoped_candidate_operations(self):
+        self.given_a_plan_with_candidate_decision_operations()
+
+        self.when_the_named_plans_are_compiled()
+
+        self.then_candidate_operations_preserve_their_scope_and_predicates()
+
+    def given_a_plan_with_candidate_decision_operations(self):
+        self.source_path = "candidate-decisions.xml"
+        self.source = '''<domain version="2" id="candidate-decisions">
+  <ontology name="CandidateDecisionOntology">
+    <sort name="person_id" dynamic="true"/>
+    <sort name="city"/>
+    <predicate name="retained_candidate" sort="person_id"/>
+    <predicate name="current_candidate" sort="person_id"/>
+    <predicate name="person_age" sort="integer"/>
+    <predicate name="age_difference" sort="integer"/>
+    <predicate name="comparison_status" sort="string"/>
+    <action name="manage_shortlist"/>
+  </ontology>
+  <plan id="manage"><goal><perform action="manage_shortlist"/></goal>
+    <content>
+      <candidate-decision operation="open" name="people-choice"/>
+      <candidate-decision operation="open-or-resume" name="people-choice"/>
+      <candidate-decision operation="resume" name="people-choice" owner-plan="manage"/>
+      <candidate-decision operation="capture" name="people-choice" query="retained_option" predicate="retained_option" namespace="phone_directory/person" source-role="retained" empty-predicate="comparison_status"/>
+      <candidate-decision operation="retain" name="people-choice" namespace="phone_directory/person" predicate="retained_candidate"/>
+      <candidate-decision operation="reference" name="people-choice" namespace="phone_directory/person" predicate="current_candidate"/>
+      <candidate-decision operation="compare" name="people-choice" namespace="phone_directory/person" left-source="retained" right-source="current" left-predicate="retained_candidate" right-predicate="current_candidate" attribute-predicate="person_age" result-predicate="age_difference" unavailable-predicate="comparison_status"/>
+      <candidate-decision operation="finish-comparison" name="people-choice" result-predicate="age_difference" unavailable-predicate="comparison_status"/>
+      <candidate-decision operation="select" name="people-choice" namespace="phone_directory/person" predicate="retained_candidate"/>
+      <candidate-decision operation="reset" name="people-choice"/>
+      <candidate-decision operation="offer-retained" name="people-choice" namespace="phone_directory/person" predicate="current_candidate"/>
+      <candidate-decision operation="close" name="people-choice"/>
+    </content>
+  </plan>
+</domain>'''
+
+    def then_candidate_operations_preserve_their_scope_and_predicates(self):
+        assert self.result.diagnostics == ()
+        goal = self.result.domain.get_goal_for_plan_id("manage")
+        operations = list(self.result.domain.get_plan(goal))
+
+        assert [operation.operation for operation in operations] == [
+            "open", "open-or-resume", "resume", "capture", "retain", "reference", "compare", "finish-comparison",
+            "select", "reset", "offer-retained", "close"
+        ]
+        assert all(operation.decision_name == "people-choice" for operation in operations)
+        assert operations[2].owner_plan_id == "manage"
+        assert operations[3].query_name == "retained_option"
+        assert operations[3].predicate == self.ontology.get_predicate("retained_option")
+        assert operations[3].source_role == "retained"
+        assert operations[3].empty_predicate == self.ontology.get_predicate("comparison_status")
+        assert operations[4].predicate == self.ontology.get_predicate("retained_candidate")
+        assert operations[5].predicate == self.ontology.get_predicate("current_candidate")
+        assert operations[6].left_predicate == self.ontology.get_predicate("retained_candidate")
+        assert operations[6].right_predicate == self.ontology.get_predicate("current_candidate")
+        assert operations[6].attribute_predicate == self.ontology.get_predicate("person_age")
+        assert operations[6].result_predicate == self.ontology.get_predicate("age_difference")
+        assert operations[6].unavailable_predicate == self.ontology.get_predicate("comparison_status")
+        assert operations[6].namespace == "phone_directory/person"
+        assert operations[6].left_source == "retained"
+        assert operations[6].right_source == "current"
+        assert operations[7].result_predicate == self.ontology.get_predicate("age_difference")
+        assert operations[7].unavailable_predicate == self.ontology.get_predicate("comparison_status")
+        assert operations[10].operation == "offer-retained"
+        assert operations[10].predicate == self.ontology.get_predicate("current_candidate")
+        assert operations[10].namespace == "phone_directory/person"
+
+    def test_decision_scoped_candidate_operations_survive_plan_serialization(self):
+        self.given_a_plan_with_candidate_decision_operations()
+
+        self.when_the_named_plans_are_compiled()
+        self.when_candidate_decision_plan_is_serialized_and_restored()
+
+        self.then_restored_candidate_operations_match_the_compiled_plan()
+
+    def when_candidate_decision_plan_is_serialized_and_restored(self):
+        goal = self.result.domain.get_goal_for_plan_id("manage")
+        self.compiled_plan = self.result.domain.get_plan(goal)
+        serialized_plan = json.loads(json.dumps(self.compiled_plan.as_json_api_dict()))
+        self.restored_plan = Plan.create_from_json_api_data(
+            serialized_plan["data"], IncludedObject(serialized_plan["included"])
+        )
+
+    def then_restored_candidate_operations_match_the_compiled_plan(self):
+        compiled_operations = {item.operation: item for item in self.compiled_plan}
+        restored_operations = {item.operation: item for item in self.restored_plan}
+
+        assert restored_operations == compiled_operations
 
     def given_the_named_plan_recovery_file(self):
         self.source = RECOVERY_FIXTURE.read_text(encoding="utf-8")

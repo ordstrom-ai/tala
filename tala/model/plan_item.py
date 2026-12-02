@@ -55,6 +55,7 @@ TYPE_END_TURN = "end_turn"
 TYPE_RESET_DOMAIN_QUERY = "reset_domain_query"
 TYPE_ITERATE = "iterate"
 TYPE_CHANGE_DDD = "change_ddd"
+TYPE_CANDIDATE_DECISION = "candidate_decision"
 
 QUESTION_TYPES = [TYPE_FINDOUT, TYPE_RAISE, TYPE_BIND]
 
@@ -97,7 +98,8 @@ ALL_PLAN_ITEM_TYPES = [
     TYPE_END_TURN,
     TYPE_RESET_DOMAIN_QUERY,
     TYPE_ITERATE,
-    TYPE_CHANGE_DDD
+    TYPE_CHANGE_DDD,
+    TYPE_CANDIDATE_DECISION,
 ]  # yapf: disable
 
 
@@ -1207,6 +1209,286 @@ class ChangeDDD(PlanItem):
     @property
     def json_api_relationships(self):
         return []
+
+
+class CandidateDecision(PlanItem):
+    OPERATIONS = {
+        "open", "open-or-resume", "resume", "suspend", "close", "reset", "capture", "retain", "reference", "dismiss",
+        "select", "compare", "finish-comparison", "return", "offer-retained"
+    }
+    PREDICATE_FIELDS = (
+        "predicate", "left_predicate", "right_predicate", "attribute_predicate", "result_predicate",
+        "unavailable_predicate", "empty_predicate"
+    )
+
+    @classmethod
+    def create_from_json_api_data(cls, data, included):
+        attributes = data["attributes"]
+        predicates = {}
+        for name in cls.PREDICATE_FIELDS:
+            relationship = data.get("relationships", {}).get(name)
+            if relationship is None:
+                predicates[name] = None
+            else:
+                predicate_data = included.get_object_from_relationship(relationship["data"])
+                predicates[name] = json_api.create_from_json_api_data(predicate_data, included)
+        return cls(
+            operation=attributes["operation"],
+            decision_name=attributes["decision_name"],
+            owner_plan_id=attributes.get("owner_plan_id"),
+            query_name=attributes.get("query_name"),
+            namespace=attributes.get("namespace"),
+            source_role=attributes.get("source_role"),
+            left_source=attributes.get("left_source"),
+            right_source=attributes.get("right_source"),
+            **predicates,
+        )
+
+    def __init__(
+        self,
+        operation,
+        decision_name,
+        query_name=None,
+        predicate=None,
+        left_predicate=None,
+        right_predicate=None,
+        attribute_predicate=None,
+        result_predicate=None,
+        unavailable_predicate=None,
+        empty_predicate=None,
+        namespace=None,
+        source_role=None,
+        left_source=None,
+        right_source=None,
+        owner_plan_id=None,
+    ):
+        if operation not in self.OPERATIONS:
+            raise DomainError(f"Unsupported candidate decision operation: {operation!r}")
+        if not decision_name:
+            raise DomainError("Candidate decision operation requires a name")
+        if owner_plan_id is not None and (operation != "resume" or not owner_plan_id):
+            raise DomainError("Only candidate decision resume can specify a non-empty owner plan ID")
+        if operation in {"capture", "reference", "return", "offer-retained"} and (predicate is None or not namespace):
+            raise DomainError(f"Candidate decision operation {operation!r} requires a predicate and namespace")
+        if operation in {"retain", "dismiss", "select"} and (predicate is None or not namespace):
+            raise DomainError(f"Candidate decision operation {operation!r} requires a predicate and namespace")
+        if operation == "capture" and not query_name:
+            raise DomainError("Candidate group capture requires a service query name")
+        if empty_predicate is not None and operation != "capture":
+            raise DomainError("Only candidate group capture can specify an empty-group status predicate")
+        default_source_roles = {
+            "capture": "current",
+            "retain": "current",
+            "reference": "current",
+            "dismiss": "retained",
+            "select": "current",
+            "return": "retained",
+        }
+        if operation in default_source_roles:
+            default_source_role = default_source_roles[operation]
+            source_role = source_role or default_source_role
+            if source_role not in {"current", "retained"}:
+                raise DomainError(f"Unsupported candidate decision source role: {source_role!r}")
+        if operation == "compare" and any(
+            value is None for value in
+            (left_predicate, right_predicate, attribute_predicate, result_predicate, unavailable_predicate)
+        ):
+            raise DomainError(
+                "Candidate comparison requires left, right, attribute, result, and unavailable predicates"
+            )
+        if operation == "compare" and (
+            not namespace or left_source not in {"retained", "current"} or right_source not in {"retained", "current"}
+        ):
+            raise DomainError("Candidate comparison requires a namespace and retained/current source roles")
+        if operation == "finish-comparison" and (result_predicate is None or unavailable_predicate is None):
+            raise DomainError("Finishing a candidate comparison requires result and unavailable predicates")
+        PlanItem.__init__(self, TYPE_CANDIDATE_DECISION)
+        self._operation = operation
+        self._decision_name = decision_name
+        self._owner_plan_id = owner_plan_id
+        self._query_name = query_name
+        self._predicate = predicate
+        self._left_predicate = left_predicate
+        self._right_predicate = right_predicate
+        self._attribute_predicate = attribute_predicate
+        self._result_predicate = result_predicate
+        self._unavailable_predicate = unavailable_predicate
+        self._empty_predicate = empty_predicate
+        self._namespace = namespace
+        self._source_role = source_role
+        self._left_source = left_source
+        self._right_source = right_source
+
+    @property
+    def operation(self):
+        return self._operation
+
+    @property
+    def decision_name(self):
+        return self._decision_name
+
+    @property
+    def owner_plan_id(self):
+        return self._owner_plan_id
+
+    @property
+    def query_name(self):
+        return self._query_name
+
+    @property
+    def predicate(self):
+        return self._predicate
+
+    @property
+    def left_predicate(self):
+        return self._left_predicate
+
+    @property
+    def right_predicate(self):
+        return self._right_predicate
+
+    @property
+    def attribute_predicate(self):
+        return self._attribute_predicate
+
+    @property
+    def result_predicate(self):
+        return self._result_predicate
+
+    @property
+    def unavailable_predicate(self):
+        return self._unavailable_predicate
+
+    @property
+    def empty_predicate(self):
+        return self._empty_predicate
+
+    @property
+    def namespace(self):
+        return self._namespace
+
+    @property
+    def source_role(self):
+        return self._source_role
+
+    @property
+    def left_source(self):
+        return self._left_source
+
+    @property
+    def right_source(self):
+        return self._right_source
+
+    def as_dict(self):
+        return {
+            self.type_: {
+                "operation": self.operation,
+                "decision_name": self.decision_name,
+                "owner_plan_id": self.owner_plan_id,
+                "query_name": self.query_name,
+                "predicate": self.predicate,
+                "left_predicate": self.left_predicate,
+                "right_predicate": self.right_predicate,
+                "attribute_predicate": self.attribute_predicate,
+                "result_predicate": self.result_predicate,
+                "unavailable_predicate": self.unavailable_predicate,
+                "empty_predicate": self.empty_predicate,
+                "namespace": self.namespace,
+                "source_role": self.source_role,
+                "left_source": self.left_source,
+                "right_source": self.right_source,
+            }
+        }
+
+    @property
+    def json_api_id(self):
+        predicate_ids = [
+            predicate.json_api_id if predicate is not None else "" for predicate in (
+                self.predicate, self.left_predicate, self.right_predicate, self.attribute_predicate,
+                self.result_predicate, self.unavailable_predicate, self.empty_predicate
+            )
+        ]
+        return (
+            f"{self.json_api_type}:{self.operation}:{self.decision_name}:{self.query_name}:{self.namespace}:"
+            f"{self.owner_plan_id}:{self.source_role}:{self.left_source}:{self.right_source}:{':'.join(predicate_ids)}"
+        )
+
+    @property
+    def json_api_attributes(self):
+        return [
+            "operation", "decision_name", "owner_plan_id", "query_name", "namespace", "source_role", "left_source",
+            "right_source"
+        ]
+
+    @property
+    def json_api_relationships(self):
+        return [
+            name for name, predicate in (
+                ("predicate", self.predicate),
+                ("left_predicate", self.left_predicate),
+                ("right_predicate", self.right_predicate),
+                ("attribute_predicate", self.attribute_predicate),
+                ("result_predicate", self.result_predicate),
+                ("unavailable_predicate", self.unavailable_predicate),
+                ("empty_predicate", self.empty_predicate),
+            ) if predicate is not None
+        ]
+
+    def as_json_api_dict(self):
+        item = JSONAPIObject(
+            self.json_api_type, self.json_api_id, {
+                "operation": self.operation,
+                "decision_name": self.decision_name,
+                "owner_plan_id": self.owner_plan_id,
+                "query_name": self.query_name,
+                "namespace": self.namespace,
+                "source_role": self.source_role,
+                "left_source": self.left_source,
+                "right_source": self.right_source,
+            }
+        )
+        for name, predicate in (
+            ("predicate", self.predicate),
+            ("left_predicate", self.left_predicate),
+            ("right_predicate", self.right_predicate),
+            ("attribute_predicate", self.attribute_predicate),
+            ("result_predicate", self.result_predicate),
+            ("unavailable_predicate", self.unavailable_predicate),
+            ("empty_predicate", self.empty_predicate),
+        ):
+            if predicate is not None:
+                item.add_relationship(name, json_api.as_json_api_entry(predicate))
+        return item.as_dict
+
+    def __eq__(self, other):
+        try:
+            return other.is_plan_item() \
+                and other.type_ == self.type_ \
+                and other.operation == self.operation \
+                and other.decision_name == self.decision_name \
+                and other.owner_plan_id == self.owner_plan_id \
+                and other.query_name == self.query_name \
+                and other.predicate == self.predicate \
+                and other.left_predicate == self.left_predicate \
+                and other.right_predicate == self.right_predicate \
+                and other.attribute_predicate == self.attribute_predicate \
+                and other.result_predicate == self.result_predicate \
+                and other.unavailable_predicate == self.unavailable_predicate \
+                and other.empty_predicate == self.empty_predicate \
+                and other.namespace == self.namespace \
+                and other.source_role == self.source_role \
+                and other.left_source == self.left_source \
+                and other.right_source == self.right_source
+        except AttributeError:
+            return False
+
+    def __hash__(self):
+        return hash((
+            self.__class__.__name__, self.type_, self.operation, self.decision_name, self.predicate,
+            self.left_predicate, self.right_predicate, self.attribute_predicate, self.result_predicate,
+            self.owner_plan_id, self.query_name, self.unavailable_predicate, self.empty_predicate, self.namespace,
+            self.source_role, self.left_source, self.right_source
+        ))
 
 
 class QuestionRaisingPlanItem(PlanItemWithSemanticContent):

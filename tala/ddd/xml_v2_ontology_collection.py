@@ -14,7 +14,7 @@ PREDICATE_REFERENCES = {
     "forget-shared", "assume-issue", "has-value", "has-shared-value", "has-private-value", "in-shared-commitments",
     "in-private-beliefs", "in-beliefs-or-commitments", "antecedent", "has-more-items", "reset-domain-query", "iterate",
     "question-status", "resolved", "know-answer", "default-question", "embedded-question", "label-question",
-    "related-information"
+    "related-information", "candidate-decision"
 }
 INLINE_VALUE_REFERENCES = {
     "proposition", "consequent", "antecedent", "in-shared-commitments", "in-private-beliefs",
@@ -179,15 +179,24 @@ class OntologyEvidence:
             self.collect_alternatives_predicate(element)
 
     def collect_predicate_reference(self, element):
-        if element.name not in PREDICATE_REFERENCES or "predicate" not in element.attributes:
+        if element.name not in PREDICATE_REFERENCES:
             return
-        name = element.attributes["predicate"]
-        if not name.strip():
-            self.report("DDD2_INCOMPLETE_DECLARATION", "Predicate reference must not be empty", element)
-            return
-        self.collect_predicate(name, element)
-        self.collect_inline_members(name, element)
-        self.collect_question_features(name, element)
+        predicate_attributes = ["predicate"]
+        if element.name == "candidate-decision":
+            predicate_attributes.extend([
+                "left-predicate", "right-predicate", "attribute-predicate", "result-predicate", "unavailable-predicate",
+                "empty-predicate"
+            ])
+        for attribute_name in predicate_attributes:
+            if attribute_name not in element.attributes:
+                continue
+            name = element.attributes[attribute_name]
+            if not name.strip():
+                self.report("DDD2_INCOMPLETE_DECLARATION", "Predicate reference must not be empty", element)
+                continue
+            self.collect_predicate(name, element)
+            self.collect_inline_members(name, element)
+            self.collect_question_features(name, element)
 
     def collect_action_reference(self, element):
         if element.name not in ACTION_REFERENCES or "action" not in element.attributes:
