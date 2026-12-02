@@ -15,9 +15,9 @@ from tala.model.lambda_abstraction import LambdaAbstractedGoalProposition
 from tala.model.ontology import Ontology
 from tala.model.plan import Plan
 from tala.model.plan_item import (
-    Assume, AssumeIssue, AssumeShared, Bind, ChangeDDD, EndTurn, Findout, Forget, ForgetAll, ForgetInstructionalPlan,
-    ForgetShared, GoalPerformed, Greet, IfThenElse, GetDone, GoalAborted, InvokeDomainQuery, InvokeServiceAction,
-    InvokeServiceQuery, Iterate, JumpTo, Log, Raise, ReplaceGoal, ResetDomainQuery
+    Assume, AssumeIssue, AssumeShared, Bind, CandidateDecision, ChangeDDD, EndTurn, Findout, Forget, ForgetAll,
+    ForgetInstructionalPlan, ForgetShared, GoalPerformed, Greet, IfThenElse, GetDone, GoalAborted, InvokeDomainQuery,
+    InvokeServiceAction, InvokeServiceQuery, Iterate, JumpTo, Log, Raise, ReplaceGoal, ResetDomainQuery
 )
 from tala.model.polarity import Polarity
 from tala.model.proposition import (
@@ -227,6 +227,7 @@ class _PlanBuilder:
                 "assume-system-belief",
                 "bind",
                 "change-ddd",
+                "candidate-decision",
                 "end-turn",
                 "findout",
                 "forget",
@@ -299,6 +300,43 @@ class _PlanBuilder:
             if not ddd_name:
                 raise _UnsupportedSource(item, "Change DDD requires a target name")
             return ChangeDDD(ddd_name)
+        if item.name == "candidate-decision":
+            _check_shape(
+                item,
+                attributes={
+                    "operation", "name", "namespace", "predicate", "left-predicate", "right-predicate",
+                    "attribute-predicate", "result-predicate", "unavailable-predicate", "source-role", "left-source",
+                    "right-source", "query", "owner-plan", "empty-predicate"
+                },
+            )
+            operation = item.attributes.get("operation", "")
+            decision_name = item.attributes.get("name", "")
+
+            def get_predicate(attribute_name):
+                predicate_name = item.attributes.get(attribute_name)
+                if predicate_name is None:
+                    return None
+                if predicate_name not in self.ontology.predicates:
+                    raise _UnsupportedSource(item, f"Unknown candidate decision predicate {predicate_name!r}")
+                return self.ontology.get_predicate(predicate_name)
+
+            return CandidateDecision(
+                operation=operation,
+                decision_name=decision_name,
+                owner_plan_id=item.attributes.get("owner-plan"),
+                query_name=item.attributes.get("query"),
+                namespace=item.attributes.get("namespace"),
+                source_role=item.attributes.get("source-role"),
+                left_source=item.attributes.get("left-source"),
+                right_source=item.attributes.get("right-source"),
+                predicate=get_predicate("predicate"),
+                left_predicate=get_predicate("left-predicate"),
+                right_predicate=get_predicate("right-predicate"),
+                attribute_predicate=get_predicate("attribute-predicate"),
+                result_predicate=get_predicate("result-predicate"),
+                unavailable_predicate=get_predicate("unavailable-predicate"),
+                empty_predicate=get_predicate("empty-predicate"),
+            )
         if item.name in {"forget", "forget-shared"}:
             _check_shape(item, attributes={"predicate", "sort"}, children={"action-status"})
             forget_operation = Forget if item.name == "forget" else ForgetShared

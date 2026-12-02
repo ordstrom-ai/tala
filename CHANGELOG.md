@@ -3,6 +3,10 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD V2: add decision-scoped candidate plan operations for opening/resuming
+  decision contexts and capturing, retaining, referencing, comparing, selecting,
+  returning, dismissing, resetting, and closing candidate state. Operations are
+  generic; TDM supplies execution and serialized session-state behavior.
 
 ## [31.21.0] - 2026-12-01
 - DDD V2: accept retained inline alternatives on goal `findout` and `raise`

@@ -14,7 +14,8 @@ PLAN_ITEMS = {
     "forget", "forget-shared", "forget-all", "forget-instructional-plan", "log", "greet", "invoke-service-query",
     "invoke-domain-query", "findout", "raise", "bind", "invoke-service-action", "get-done", "assume-issue",
     "assume-shared", "assume-system-belief", "inform", "if", "once", "jumpto", "replace-goal",
-    "signal-action-completion", "signal-action-failure", "end-turn", "reset-domain-query", "iterate", "change-ddd"
+    "signal-action-completion", "signal-action-failure", "end-turn", "reset-domain-query", "iterate", "change-ddd",
+    "candidate-decision"
 }
 BOOLEAN_ATTRIBUTES = {
     "preferred", "resume-feedback", "restart-on-completion", "feedback", "always-ground", "incremental", "verbalize",
