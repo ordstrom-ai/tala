@@ -3,6 +3,11 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- NLG: add an opt-in native V2 model where rules associate ordered dialogue
+  moves with explicit wording/silence response options, move content, caller
+  context, and personas. Generation returns typed results, raises explicit
+  errors, and never imports or falls back to V1; the existing V1 runtime remains
+  unchanged.
 
 ## [31.21.0] - 2026-12-02
 - DDD V2: add decision-scoped candidate plan operations for opening/resuming

@@ -1,13 +1,11 @@
+import copy
 import json
 import os
 
-from jinja2 import Environment
 import structlog
 
 from tala.nlg import nlg
 from tala.utils.func import configure_stdout_logging
-
-environment = Environment()
 
 DEFAULT_CONTEXT = {"facts": {}, "facts_being_grounded": {}, "entities_under_discussion": {}}
 
@@ -28,9 +26,10 @@ class TestGenerator():
             self._data = json.load(nlg_data)
 
     def _load_context(self, data):
-        self._context = data
+        self._context = copy.deepcopy(data)
 
     def then_result_contains(self, expected):
+        assert self._nlg.result["status"] == "success"
         for key in expected:
             assert expected[key] == self._nlg.result[key]
 
@@ -38,15 +37,41 @@ class TestGenerator():
         self.given_moves(["greet"])
         self.given_nlg()
         self.when_generate_is_called()
-        self.then_result_contains_one_of([[{
-            "utterance": "Hello!",
-            "persona": None,
-            "voice": None
-        }], [{
-            "utterance": "Hi!",
-            "persona": None,
-            "voice": None
-        }]])
+        self.then_result_contains_one_of([
+            {
+                "utterance": "Hello!",
+                "persona": None,
+                "voice": None
+            },
+            {
+                "utterance": "Hi!",
+                "persona": None,
+                "voice": None
+            },
+        ])
+
+    def then_result_contains_one_of(self, possible_results):
+        assert self._nlg.result["status"] == "success"
+        actual_result = {
+            "utterance": self._nlg.result.get("utterance"),
+            "persona": self._nlg.result.get("persona"),
+            "voice": self._nlg.result.get("voice"),
+        }
+        assert actual_result in possible_results, f"Unexpected NLG result: {self._nlg.result}"
+
+    def test_context_setup_uses_an_independent_default(self):
+        self.given_default_context()
+        self.when_facts_are_added_to_the_test_context()
+        self.then_default_context_remains_empty()
+
+    def given_default_context(self):
+        self._load_context(DEFAULT_CONTEXT)
+
+    def when_facts_are_added_to_the_test_context(self):
+        self._context["facts"] = {"name": {"sort": "string", "value": "Alice"}}
+
+    def then_default_context_remains_empty(self):
+        assert DEFAULT_CONTEXT == {"facts": {}, "facts_being_grounded": {}, "entities_under_discussion": {}}
 
     def given_moves(self, data):
         self._moves = data
@@ -57,19 +82,6 @@ class TestGenerator():
 
     def when_generate_is_called(self):
         self._nlg.generate()
-
-    def then_result_contains_one_of(self, possible_results):
-        def entry_lists_match(expected, actual):
-            for i in range(0, len(expected)):
-                if not entries_match(expected[i], actual):
-                    return False
-            return True
-
-        def entries_match(expected, actual):
-            return expected.get("uttrance", None) == actual.get("uttrance", None) \
-                and expected.get("persona", None) == actual.get("persona", None)
-
-        assert any([entry_lists_match(expected, self._nlg.result) for expected in possible_results])
 
     def test_two_moves(self):
         self.given_moves(["icm:acc*pos", "ask(?X.city_mock_uuid_1(X))"])

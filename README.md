@@ -26,7 +26,8 @@ between platform components.
 - **Domain-description tools** — Loading, compilation, and validation of DDDs in
   supported formats.
 - **Natural-language generation** — Components for producing dialogue
-  utterances.
+  utterances. The opt-in [NLG V2 API](docs/nlg-v2.md) uses native rule and
+  context formats; existing callers remain on V1 until they migrate.
 - **Platform clients and utilities** — Integration with dialogue services and
   the Requestor service for language-model requests.
 - **Interaction testing** — Utilities for testing dialogue interactions.
