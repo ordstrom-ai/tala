@@ -65,6 +65,71 @@ class ParserTests(unittest.TestCase):
         result = self._parser.parse_parameters(to_parse)
         return result
 
+    def test_choice_constraint_answer_survives_semantic_json_round_trip(self):
+        self.given_choice_constraint_answer_expression()
+
+        self.when_parsing_the_choice_constraint_answer()
+
+        self.then_choice_constraint_answer_preserves_its_values()
+
+    def given_choice_constraint_answer_expression(self):
+        self.constraint_answer_expression = "answer(search_constraint(dest_city, one_of, [paris, london]))"
+
+    def when_parsing_the_choice_constraint_answer(self):
+        self.choice_constraint_answer = self.parse(self.constraint_answer_expression)
+
+    def then_choice_constraint_answer_preserves_its_values(self):
+        content = self.choice_constraint_answer.content
+        self.assertTrue(content.is_search_constraint_proposition())
+        self.assertEqual("one_of", content.operator)
+        self.assertEqual(["paris", "london"], [individual.value for individual in content.values])
+
+    def test_interval_constraint_answer_preserves_typed_bounds_and_inclusivity(self):
+        self.given_interval_constraint_answer_expression()
+
+        self.when_parsing_the_interval_constraint_answer()
+
+        self.then_interval_constraint_answer_preserves_its_bounds()
+
+    def given_interval_constraint_answer_expression(self):
+        self.constraint_answer_expression = "answer(search_constraint(price, interval, 40, 55, true, false))"
+
+    def when_parsing_the_interval_constraint_answer(self):
+        self.interval_constraint_answer = self.parse(self.constraint_answer_expression)
+
+    def then_interval_constraint_answer_preserves_its_bounds(self):
+        content = self.interval_constraint_answer.content
+        self.assertTrue(content.is_search_constraint_proposition())
+        self.assertEqual("interval", content.operator)
+        self.assertEqual(40.0, content.lower.value)
+        self.assertEqual(55.0, content.upper.value)
+        self.assertTrue(content.lower_inclusive)
+        self.assertFalse(content.upper_inclusive)
+
+    def test_datetime_interval_answer_preserves_iso_bounds(self):
+        self.given_datetime_interval_answer_expression()
+
+        self.when_parsing_the_datetime_interval_answer()
+
+        self.then_datetime_interval_answer_preserves_its_bounds()
+
+    def given_datetime_interval_answer_expression(self):
+        self.datetime_interval_answer_expression = (
+            "answer(search_constraint(selected_datetime, interval, "
+            "datetime(2027-04-10T00:00:00.000+02:00), datetime(2027-04-20T00:00:00.000+02:00), true, false))"
+        )
+
+    def when_parsing_the_datetime_interval_answer(self):
+        self.datetime_interval_answer = self.parse(self.datetime_interval_answer_expression)
+
+    def then_datetime_interval_answer_preserves_its_bounds(self):
+        content = self.datetime_interval_answer.content
+        self.assertTrue(content.is_search_constraint_proposition())
+        self.assertEqual("2027-04-10T00:00:00.000+02:00", content.lower.value.iso8601_string)
+        self.assertEqual("2027-04-20T00:00:00.000+02:00", content.upper.value.iso8601_string)
+        self.assertTrue(content.lower_inclusive)
+        self.assertFalse(content.upper_inclusive)
+
     def test_replace_goal_is_parsed_and_survives_semantic_json_round_trip(self):
         self.given_a_perform_goal_replacement_expression()
         self.when_parsing_the_replacement()

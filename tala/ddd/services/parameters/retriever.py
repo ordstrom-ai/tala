@@ -1,5 +1,8 @@
 from tala.ddd.services.service_interface import ParameterField, ParameterNotFoundException
-from tala.ddd.services.parameters.binding import SingleInstanceParameterBinding, MultiInstanceParameterBinding
+from tala.ddd.services.parameters.binding import (
+    MultiInstanceParameterBinding, SearchConstraintParameterBinding, SingleInstanceParameterBinding
+)
+from tala.model.proposition import SearchConstraintProposition
 
 
 class MissingRequiredParameterException(Exception):
@@ -7,6 +10,10 @@ class MissingRequiredParameterException(Exception):
 
 
 class UnexpectedNumberOfFactsException(Exception):
+    pass
+
+
+class UnsupportedSearchConstraintException(Exception):
     pass
 
 
@@ -22,16 +29,19 @@ class ParameterRetriever(object):
 
     def preprocess_query_arguments(self, name, facts, session):
         query = self._service_interface.get_query(name)
-        return self.preprocess_arguments(query.parameters, facts, session)
+        return self.preprocess_arguments(query.parameters, facts, session, supports_search_constraints=True)
 
     def preprocess_action_arguments(self, name, facts, session):
         action = self._service_interface.get_action(name)
         return self.preprocess_arguments(action.parameters, facts, session)
 
-    def preprocess_arguments(self, parameters, facts, session):
-        return [self.preprocess_argument(parameter, facts, session) for parameter in parameters]
+    def preprocess_arguments(self, parameters, facts, session, supports_search_constraints=False):
+        return [
+            self.preprocess_argument(parameter, facts, session, supports_search_constraints)
+            for parameter in parameters
+        ]
 
-    def preprocess_argument(self, parameter, facts, session):
+    def preprocess_argument(self, parameter, facts, session, supports_search_constraints=False):
         def single_instance_parameter_binding(parameter_facts):
             if len(parameter_facts) == 0:
                 return single_instance_parameter_binding_without_fact()
@@ -52,12 +62,62 @@ class ParameterRetriever(object):
             value = self._get_argument_value(parameter, proposition, session)
             return SingleInstanceParameterBinding(parameter, value, proposition)
 
+        if supports_search_constraints:
+            constraint_binding = self._search_constraint_binding(parameter, facts)
+            if constraint_binding is not None:
+                return constraint_binding
+
         parameter_facts = list(self.get_facts_by_predicate_name(parameter.name, facts))
         predicate = self._ontology.get_predicate(parameter.name)
         if predicate.allows_multiple_instances():
             values = [self._get_argument_value(parameter, fact, session) for fact in parameter_facts]
             return MultiInstanceParameterBinding(parameter, values, parameter_facts)
         return single_instance_parameter_binding(parameter_facts)
+
+    def _search_constraint_binding(self, parameter, facts):
+        constraint_propositions = [
+            fact for fact in facts
+            if fact.is_search_constraint_proposition() and fact.predicate.name == parameter.name
+        ]
+        if not constraint_propositions:
+            return None
+        if any(not constraint.is_positive() for constraint in constraint_propositions):
+            raise UnsupportedSearchConstraintException(
+                f"Query parameter '{parameter.name}' cannot use negative search constraints"
+            )
+        unsupported_constraints = {
+            constraint.operator for constraint in constraint_propositions
+            if constraint.operator not in parameter.search_constraints
+            or not constraint.predicate.supports_search_constraint(constraint.operator)
+        }
+        if unsupported_constraints:
+            raise UnsupportedSearchConstraintException(
+                f"Query parameter '{parameter.name}' does not accept {sorted(unsupported_constraints)}"
+            )
+        interval_constraints = [
+            constraint for constraint in constraint_propositions
+            if constraint.operator == SearchConstraintProposition.INTERVAL
+        ]
+        choice_constraints = [
+            constraint for constraint in constraint_propositions
+            if constraint.operator in {SearchConstraintProposition.ONE_OF, SearchConstraintProposition.INCLUDE}
+        ]
+        if interval_constraints and (len(interval_constraints) != 1 or choice_constraints):
+            raise UnsupportedSearchConstraintException(
+                f"Query parameter '{parameter.name}' has incompatible active constraints"
+            )
+        if interval_constraints:
+            combined_constraint = interval_constraints[0]
+        else:
+            values = list(dict.fromkeys(
+                value for constraint in choice_constraints for value in constraint.values
+            ))
+            combined_constraint = SearchConstraintProposition(
+                choice_constraints[0].predicate,
+                SearchConstraintProposition.ONE_OF,
+                values=values,
+            )
+        return SearchConstraintParameterBinding(parameter, combined_constraint, constraint_propositions)
 
     def _get_argument_value(self, parameter, fact, session):
         def get_grammar_entry_for_value_of_custom_sort(value):

@@ -3,12 +3,63 @@ import unittest
 import pytest
 
 from tala.ddd.services.service_interface import ServiceActionInterface, ServiceInterface, \
-    UnexpectedActionException, ServiceQueryInterface, ServiceValidatorInterface, \
+    UnexpectedActionException, ServiceQueryInterface, ServiceValidatorInterface, ServiceParameter, \
     DuplicateNameException, FrontendTarget, HttpTarget, \
     FailureReasonsNotAllowedException, ActionFailureReason, UnsupportedServiceInterfaceTarget
 from tala.testing.utils import EqualityAssertionTestCaseMixin
 
 from tala.ddd.json_parser import JSONServiceInterfaceParser
+
+
+class TestSearchConstraintServiceParameter:
+    def test_interval_parameter_allows_a_missing_unit_for_sort_validation(self):
+        scenario = {}
+        given_an_interval_parameter_without_a_unit(scenario)
+
+        when_the_parameter_is_created(scenario)
+
+        then_parameter_has_no_unit(scenario)
+
+    def test_unit_requires_interval_support(self):
+        scenario = {}
+        given_a_unit_without_interval_support(scenario)
+
+        when_the_parameter_is_created(scenario)
+
+        then_parameter_creation_is_rejected(scenario)
+
+
+def given_an_interval_parameter_without_a_unit(scenario):
+    scenario["arguments"] = {
+        "name": "hourly_rate",
+        "search_constraints": ["interval"],
+    }
+
+
+def given_a_unit_without_interval_support(scenario):
+    scenario["arguments"] = {
+        "name": "hourly_rate",
+        "unit": "SEK/hour",
+    }
+
+
+def when_the_parameter_is_created(scenario):
+    scenario["parameter"] = None
+    scenario["error"] = None
+    try:
+        scenario["parameter"] = ServiceParameter(**scenario["arguments"])
+    except ValueError as error:
+        scenario["error"] = error
+
+
+def then_parameter_has_no_unit(scenario):
+    assert scenario["error"] is None
+    assert scenario["parameter"].unit is None
+
+
+def then_parameter_creation_is_rejected(scenario):
+    assert scenario["error"] is not None
+
 
 if 'unittest.util' in __import__('sys').modules:
     # Show full diff in self.assertEqual.

@@ -335,12 +335,13 @@ class ServiceImplicationInterface(SpecificServiceInterface):
 
 class ServiceParameter(AsJSONMixin):
     VALID_FORMATS = [ParameterField.VALUE, ParameterField.GRAMMAR_ENTRY]
+    VALID_SEARCH_CONSTRAINTS = {"one_of", "include", "interval"}
 
     @classmethod
     def create_from_json_api_dict(cls, data):
-        return cls(data["name"], data["format"], data["optional"])
+        return cls(data["name"], data["format"], data["optional"], data.get("search_constraints", ()), data.get("unit"))
 
-    def __init__(self, name, format=None, is_optional=None):
+    def __init__(self, name, format=None, is_optional=None, search_constraints=None, unit=None):
         self._name = name
         is_optional = is_optional or False
         format = format or ParameterField.VALUE
@@ -350,6 +351,17 @@ class ServiceParameter(AsJSONMixin):
             )
         self._format = format
         self._is_optional = is_optional
+        self._search_constraints = tuple(search_constraints or ())
+        unsupported_constraints = set(self._search_constraints) - self.VALID_SEARCH_CONSTRAINTS
+        if unsupported_constraints:
+            raise ValueError(f"Unsupported search constraints: {sorted(unsupported_constraints)}")
+        if len(set(self._search_constraints)) != len(self._search_constraints):
+            raise ValueError("Search-constraint capabilities must be unique")
+        if unit is not None and "interval" not in self._search_constraints:
+            raise ValueError("A unit requires interval search-constraint support")
+        if unit is not None and not unit.strip():
+            raise ValueError("A search-constraint unit must not be empty")
+        self._unit = unit
 
     @property
     def name(self):
@@ -360,19 +372,36 @@ class ServiceParameter(AsJSONMixin):
         return self._format
 
     def as_json_api_attribute(self):
-        return {"name": self.name, "format": self.format, "optional": self.is_optional}
+        attributes = {"name": self.name, "format": self.format, "optional": self.is_optional}
+        if self.search_constraints:
+            attributes["search_constraints"] = list(self.search_constraints)
+        if self.unit is not None:
+            attributes["unit"] = self.unit
+        return attributes
 
     @property
     def is_optional(self):
         return self._is_optional
 
+    @property
+    def search_constraints(self):
+        return self._search_constraints
+
+    @property
+    def unit(self):
+        return self._unit
+
     def __repr__(self):
-        return "%s(%r, format=%r, is_optional=%r)" % (self.__class__.__name__, self.name, self.format, self.is_optional)
+        return (
+            f"{self.__class__.__name__}({self.name!r}, format={self.format!r}, "
+            f"is_optional={self.is_optional!r}, search_constraints={self.search_constraints!r}, unit={self.unit!r})"
+        )
 
     def __eq__(self, other):
         return bool(
             isinstance(other, self.__class__) and self.name == other.name and self.format == other.format
-            and self.is_optional == other.is_optional
+            and self.is_optional == other.is_optional and self.search_constraints == other.search_constraints
+            and self.unit == other.unit
         )
 
 
