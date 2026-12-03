@@ -2,6 +2,7 @@ from tala.model.error import OntologyError
 from tala.model.predicate import Predicate
 from tala.model.sort import CustomSort, IntegerSort, RealSort
 from tala.testing.lib_test_case import LibTestCase
+from tala.utils.json_api import IncludedObject
 
 
 class PredicateTests(LibTestCase):
@@ -36,6 +37,30 @@ class PredicateTests(LibTestCase):
     def test_allows_multiple_instances_true(self):
         multi_instance_predicate = self.ontology.get_predicate("passenger_type_to_add")
         self.assertTrue(multi_instance_predicate.allows_multiple_instances())
+
+    def test_search_constraint_capabilities_round_trip_through_json_api(self):
+        self.given_a_predicate_with_search_constraint_capabilities()
+
+        self.when_the_predicate_is_serialized_and_restored()
+
+        self.then_the_restored_predicate_keeps_its_capabilities()
+
+    def given_a_predicate_with_search_constraint_capabilities(self):
+        self.constraint_predicate = Predicate(
+            self.ontology_name,
+            "search_day",
+            self._city_sort,
+            search_constraints=["one_of", "include"],
+        )
+
+    def when_the_predicate_is_serialized_and_restored(self):
+        self.serialized_predicate = self.constraint_predicate.as_json_api_dict()
+        self.restored_predicate = Predicate.create_from_json_api_data(
+            self.serialized_predicate["data"], IncludedObject(self.serialized_predicate["included"])
+        )
+
+    def then_the_restored_predicate_keeps_its_capabilities(self):
+        self.assertEqual(("one_of", "include"), self.restored_predicate.search_constraints)
 
     def test_equality(self):
         predicate1 = Predicate(self.ontology_name, "dest_city", self._city_sort)

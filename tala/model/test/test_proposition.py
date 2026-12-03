@@ -4,13 +4,33 @@ import unittest
 from unittest.mock import Mock
 
 from tala.model.error import OntologyError
+from tala.model.date_time import DateTime
 from tala.model.goal import PerformGoal
 from tala.model import speaker
+from tala.model.commitments import Commitments
 from tala.model.ontology import Ontology
 from tala.model.polarity import Polarity
+from tala.model.predicate import Predicate
 from tala.model.question import YesNoQuestion
-from tala.model.proposition import PreconfirmationProposition, ResolvednessProposition, PrereportProposition, ServiceActionTerminatedProposition, RejectedPropositions, PropositionSet, ServiceResultProposition, Proposition, QuitProposition, MuteProposition, UnderstandingProposition, UnmuteProposition, PredicateProposition, GoalProposition, KnowledgePreconditionProposition
-from tala.model.sort import StringSort, ImageSort
+from tala.model.proposition import (
+    PreconfirmationProposition,
+    ResolvednessProposition,
+    PrereportProposition,
+    ServiceActionTerminatedProposition,
+    RejectedPropositions,
+    PropositionSet,
+    SearchConstraintProposition,
+    ServiceResultProposition,
+    Proposition,
+    QuitProposition,
+    MuteProposition,
+    UnderstandingProposition,
+    UnmuteProposition,
+    PredicateProposition,
+    GoalProposition,
+    KnowledgePreconditionProposition,
+)
+from tala.model.sort import StringSort, ImageSort, DateTimeSort, InvalidValueException
 from tala.testing.lib_test_case import LibTestCase
 from tala.model.image import Image
 from tala.model.set import Set
@@ -420,6 +440,200 @@ class PropositionSetTests(LibTestCase):
         self.given_proposition_set_as_json_api()
         self.when_proposition_set_created_from_json_api()
         self.then_sets_are_equal(self._recreated_proposition_set, self._proposition_set)
+
+
+class SearchConstraintPropositionTests(LibTestCase):
+    def setUp(self):
+        self.setUpLibTestCase()
+
+    def test_choice_constraint_round_trips_json_api(self):
+        self.given_a_finite_choice_constraint()
+
+        self.when_the_constraint_is_serialized_and_restored()
+
+        self.then_the_restored_constraint_matches()
+
+    def given_a_finite_choice_constraint(self):
+        self.constraint = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_paris, self.individual_london],
+        )
+
+    def when_the_constraint_is_serialized_and_restored(self):
+        self.serialized_constraint = self.constraint.as_json_api_dict()
+        self.restored_constraint = Proposition.create_from_json_api_data(
+            self.serialized_constraint["data"], IncludedObject(self.serialized_constraint["included"])
+        )
+
+    def then_the_restored_constraint_matches(self):
+        self.assertEqual(self.constraint, self.restored_constraint)
+
+    def test_interval_constraint_round_trips_typed_bounds(self):
+        self.given_an_interval_constraint()
+
+        self.when_the_constraint_is_serialized_and_restored()
+
+        self.then_the_restored_interval_keeps_typed_bounds()
+
+    def test_datetime_interval_rejects_locale_formatted_bounds(self):
+        self.given_a_datetime_interval_with_a_locale_formatted_bound()
+
+        self.when_the_datetime_interval_is_created()
+
+        self.then_the_datetime_interval_is_rejected()
+
+    def given_a_datetime_interval_with_a_locale_formatted_bound(self):
+        date_sort = DateTimeSort()
+        predicate = Predicate(self.ontology_name, "event_date", date_sort, search_constraints=["interval"])
+        self.invalid_interval = {
+            "predicate": predicate,
+            "lower": "04/10/2027",
+            "upper": "2027-04-20",
+        }
+
+    def when_the_datetime_interval_is_created(self):
+        self.interval_error = None
+        try:
+            lower = self.ontology.create_individual(
+                DateTime(self.invalid_interval["lower"]), self.invalid_interval["predicate"].sort
+            )
+            upper = self.ontology.create_individual(
+                DateTime(self.invalid_interval["upper"]), self.invalid_interval["predicate"].sort
+            )
+            SearchConstraintProposition(
+                self.invalid_interval["predicate"],
+                SearchConstraintProposition.INTERVAL,
+                lower=lower,
+                upper=upper,
+            )
+        except InvalidValueException as error:
+            self.interval_error = error
+
+    def then_the_datetime_interval_is_rejected(self):
+        self.assertIsNotNone(self.interval_error)
+
+    def given_an_interval_constraint(self):
+        self.constraint = SearchConstraintProposition(
+            self.predicate_price,
+            SearchConstraintProposition.INTERVAL,
+            lower=self.ontology.create_individual(40.0, self.predicate_price.sort),
+            upper=self.ontology.create_individual(55.0, self.predicate_price.sort),
+            lower_inclusive=True,
+            upper_inclusive=False,
+        )
+
+    def then_the_restored_interval_keeps_typed_bounds(self):
+        self.assertEqual(self.constraint, self.restored_constraint)
+        self.assertEqual(40.0, self.restored_constraint.lower.value)
+        self.assertEqual(55.0, self.restored_constraint.upper.value)
+        self.assertTrue(self.restored_constraint.lower_inclusive)
+        self.assertFalse(self.restored_constraint.upper_inclusive)
+
+    def test_only_constraint_replaces_prior_choice_but_added_choice_is_compatible(self):
+        self.given_previous_choice_and_followup_constraints()
+
+        self.when_constraint_compatibility_is_checked()
+
+        self.then_only_replaces_and_include_preserves_the_prior_choice()
+
+    def given_previous_choice_and_followup_constraints(self):
+        self.previous_constraint = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_paris, self.individual_london],
+        )
+        self.added_constraint = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.INCLUDE,
+            values=[self.individual_london],
+        )
+        self.replacement_constraint = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_london],
+        )
+
+    def when_constraint_compatibility_is_checked(self):
+        self.addition_conflicts = self.added_constraint.is_incompatible_with(self.previous_constraint)
+        self.replacement_conflicts = self.replacement_constraint.is_incompatible_with(self.previous_constraint)
+
+    def then_only_replaces_and_include_preserves_the_prior_choice(self):
+        self.assertFalse(self.addition_conflicts)
+        self.assertTrue(self.replacement_conflicts)
+
+    def test_commitments_keep_added_choice_and_replace_old_choice(self):
+        self.given_existing_choice_and_followup_constraint()
+
+        self.when_addition_and_replacement_are_committed()
+
+        self.then_added_value_coexists_and_replacement_supersedes_old_choice()
+
+    def test_replacing_a_choice_preserves_an_interval_on_another_predicate(self):
+        self.given_choice_and_rate_interval_commitments()
+
+        self.when_the_area_choice_is_replaced()
+
+        self.then_the_new_area_choice_and_rate_interval_remain_committed()
+
+    def given_choice_and_rate_interval_commitments(self):
+        self.initial_area_choice = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_paris, self.individual_london],
+        )
+        self.replacement_area_choice = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_london],
+        )
+        self.rate_interval = SearchConstraintProposition(
+            self.predicate_price,
+            SearchConstraintProposition.INTERVAL,
+            lower=self.ontology.create_individual(40.0, self.predicate_price.sort),
+            upper=self.ontology.create_individual(55.0, self.predicate_price.sort),
+            lower_inclusive=True,
+            upper_inclusive=True,
+        )
+        self.commitments = Commitments()
+        self.commitments.add(self.initial_area_choice)
+        self.commitments.add(self.rate_interval)
+
+    def when_the_area_choice_is_replaced(self):
+        self.commitments.add(self.replacement_area_choice)
+
+    def then_the_new_area_choice_and_rate_interval_remain_committed(self):
+        self.assertEqual({self.replacement_area_choice, self.rate_interval}, set(self.commitments))
+
+    def given_existing_choice_and_followup_constraint(self):
+        self.initial_choice = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_paris],
+        )
+        self.added_choice = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.INCLUDE,
+            values=[self.individual_london],
+        )
+        self.replacement_choice = SearchConstraintProposition(
+            self.predicate_dest_city,
+            SearchConstraintProposition.ONE_OF,
+            values=[self.individual_london],
+        )
+        self.commitments_after_addition = Commitments()
+        self.commitments_after_replacement = Commitments()
+
+    def when_addition_and_replacement_are_committed(self):
+        self.commitments_after_addition.add(self.initial_choice)
+        self.commitments_after_addition.add(self.added_choice)
+        self.commitments_after_replacement.add(self.initial_choice)
+        self.commitments_after_replacement.add(self.replacement_choice)
+
+    def then_added_value_coexists_and_replacement_supersedes_old_choice(self):
+        self.assertEqual({self.initial_choice, self.added_choice}, set(self.commitments_after_addition))
+        self.assertEqual({self.replacement_choice}, set(self.commitments_after_replacement))
+        self.assertIn(self.initial_choice, self.commitments_after_replacement.pcom)
 
 
 class ServiceActionTerminatedTests(LibTestCase):

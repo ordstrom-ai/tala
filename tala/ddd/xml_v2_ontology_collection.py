@@ -22,7 +22,7 @@ INLINE_VALUE_REFERENCES = {
 }
 ONTOLOGY_ATTRIBUTES = {
     "sort": {"name", "dynamic"},
-    "predicate": {"name", "sort", "feature-of", "multiple-instances"},
+    "predicate": {"name", "sort", "feature-of", "multiple-instances", "search-constraints"},
     "individual": {"name", "sort"},
     "action": {"name"},
 }
@@ -30,7 +30,7 @@ ONTOLOGY_ATTRIBUTES = {
 
 @dataclass(frozen=True)
 class Constraint:
-    value: str | bool
+    value: str | bool | tuple[str, ...]
     location: SourceLocation
 
 
@@ -148,12 +148,15 @@ class OntologyEvidence:
         evidence = _record(self.predicates, name, element, explicit)
         if explicit:
             evidence.explicit_attributes.update(element.attributes)
-        self.collect_predicate_constraints(evidence, element)
+        self.collect_predicate_constraints(evidence, element, explicit=explicit)
         self.collect_sort_reference(element)
         self.collect_feature_parent_reference(element)
 
-    def collect_predicate_constraints(self, evidence, element):
-        for attribute in ("sort", "feature-of", "multiple-instances"):
+    def collect_predicate_constraints(self, evidence, element, explicit=False):
+        attributes = ["sort", "feature-of", "multiple-instances"]
+        if explicit:
+            attributes.append("search-constraints")
+        for attribute in attributes:
             if attribute not in element.attributes:
                 continue
             value = element.attributes[attribute]
@@ -162,6 +165,24 @@ class OntologyEvidence:
                 continue
             if attribute == "multiple-instances":
                 value = value in {"true", "1"}
+            elif attribute == "search-constraints":
+                operators = [operator.replace("-", "_") for operator in value.split()]
+                if not operators or len(operators) != len(set(operators)):
+                    self.report(
+                        "DDD2_INVALID_SEARCH_CONSTRAINT",
+                        "Search-constraint capabilities must be non-empty and unique",
+                        element,
+                    )
+                    continue
+                unsupported = set(operators) - {"one_of", "include", "interval"}
+                if unsupported:
+                    self.report(
+                        "DDD2_INVALID_SEARCH_CONSTRAINT",
+                        f"Unsupported search-constraint capabilities {sorted(unsupported)}",
+                        element,
+                    )
+                    continue
+                value = tuple(operators)
             evidence.constrain(attribute, value, element.location)
 
     def collect_sort_reference(self, element):

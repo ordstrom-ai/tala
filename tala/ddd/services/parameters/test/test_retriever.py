@@ -4,19 +4,22 @@ from unittest.mock import Mock
 
 from tala.model.ontology import Ontology
 from tala.model.person_name import PersonName
+from tala.model.date_time import DateTime
 
-from tala.ddd.services.parameters.retriever import ParameterRetriever, ParameterNotFoundException
-from tala.ddd.services.parameters.binding import SingleInstanceParameterBinding, MultiInstanceParameterBinding
+from tala.ddd.services.parameters.retriever import (
+    ParameterRetriever, ParameterNotFoundException, UnsupportedSearchConstraintException
+)
+from tala.ddd.services.parameters.binding import (SingleInstanceParameterBinding, MultiInstanceParameterBinding)
 from tala.ddd.services.service_interface import (
-    ServiceInterface, ServiceActionInterface, HttpTarget, ServiceParameter, ParameterField
+    ServiceInterface, ServiceActionInterface, ServiceQueryInterface, HttpTarget, ServiceParameter, ParameterField
 )
 from tala.model.individual import Individual
 from tala.model.lambda_abstraction import LambdaAbstractedPredicateProposition
 from tala.model.set import Set
 from tala.model.polarity import Polarity
 from tala.model.predicate import Predicate
-from tala.model.proposition import PredicateProposition, ResolvednessProposition
-from tala.model.sort import CustomSort, StringSort, IntegerSort, PersonNameSort, BuiltinSort
+from tala.model.proposition import PredicateProposition, ResolvednessProposition, SearchConstraintProposition
+from tala.model.sort import CustomSort, StringSort, IntegerSort, PersonNameSort, BuiltinSort, DateTimeSort
 
 
 class ParameterRetrieverTestCase(unittest.TestCase):
@@ -46,8 +49,10 @@ class ParameterRetrieverTestCase(unittest.TestCase):
             self._predicate(predicate, sort, multiple_instances), self._individual(individual, sort), polarity=polarity
         )
 
-    def _predicate(self, name, sort, multiple_instances=False):
-        return Predicate("mocked_ontology", name, sort, multiple_instances=multiple_instances)
+    def _predicate(self, name, sort, multiple_instances=False, search_constraints=None):
+        return Predicate(
+            "mocked_ontology", name, sort, multiple_instances=multiple_instances, search_constraints=search_constraints
+        )
 
     def _individual(self, name, sort):
         return Individual("mocked_ontology", name, sort)
@@ -89,6 +94,206 @@ class ParameterRetrieverTestCase(unittest.TestCase):
                 ServiceParameter("dest_city"), "paris", self._custom_proposition("dest_city", "paris", "city")
             )
         ])
+
+    def test_query_parameter_binds_choice_constraints_as_one_of(self):
+        self._given_ontology(
+            sorts={self._sort("city")},
+            predicates={self._predicate("search_city", self._sort("city"), search_constraints=["one_of", "include"])},
+        )
+        self._given_constraint_query("search_city", {"one_of", "include"})
+        self._given_created_parameter_retriever()
+        self._given_finite_choice_and_an_added_value()
+
+        self._when_preprocessing_query_arguments()
+
+        self._then_query_argument_is_one_of_the_committed_values()
+
+    def test_query_parameter_binds_a_typed_interval_and_unit(self):
+        self._given_an_interval_search_query()
+        self._given_created_parameter_retriever()
+        self._given_an_interval_constraint()
+
+        self._when_preprocessing_query_arguments()
+
+        self._then_query_argument_preserves_interval_bounds_and_unit()
+
+    def test_query_parameter_binds_iso_datetime_bounds_without_a_unit(self):
+        self._given_a_datetime_interval_search_query()
+        self._given_created_parameter_retriever()
+        self._given_an_exclusive_datetime_interval_constraint()
+
+        self._when_preprocessing_query_arguments()
+
+        self._then_query_argument_preserves_iso_datetime_bounds()
+
+    def test_query_parameter_binds_calendar_date_bounds_without_locale_conversion(self):
+        self._given_a_datetime_interval_search_query()
+        self._given_created_parameter_retriever()
+        self._given_a_calendar_date_interval_constraint()
+
+        self._when_preprocessing_query_arguments()
+
+        self._then_query_argument_preserves_calendar_date_bounds()
+
+    def test_query_parameter_rejects_constraint_not_declared_by_predicate(self):
+        self._given_interval_query_for_a_predicate_without_capability()
+        self._given_created_parameter_retriever()
+        self._given_an_interval_constraint_for_unsupported_predicate()
+
+        self._when_query_arguments_are_preprocessed()
+
+        self._then_search_constraint_is_rejected()
+
+    def _given_constraint_query(self, predicate_name, supported_constraints):
+        query = ServiceQueryInterface(
+            "search_city",
+            HttpTarget("https://some-service.se/search"),
+            [ServiceParameter(predicate_name, search_constraints=supported_constraints)],
+        )
+        self._mocked_service_interface = Mock(spec=ServiceInterface)
+        self._mocked_service_interface.get_query.return_value = query
+
+    def _given_finite_choice_and_an_added_value(self):
+        predicate = self._predicate("search_city", self._sort("city"), search_constraints=["one_of", "include"])
+        paris = self._individual("paris", self._sort("city"))
+        london = self._individual("london", self._sort("city"))
+        self._constraints = Set([
+            SearchConstraintProposition(predicate, SearchConstraintProposition.ONE_OF, values=[paris]),
+            SearchConstraintProposition(predicate, SearchConstraintProposition.INCLUDE, values=[london]),
+        ])
+
+    def _when_preprocessing_query_arguments(self):
+        self._result = self._parameter_retriever.preprocess_query_arguments("search_city", self._constraints, {})
+
+    def _then_query_argument_is_one_of_the_committed_values(self):
+        self.assertEqual(1, len(self._result))
+        self.assertTrue(self._result[0].is_search_constraint_binding)
+        self.assertEqual({"operator": "one_of", "sort": "city", "values": ["paris", "london"]}, self._result[0].value)
+
+    def _given_an_interval_search_query(self):
+        rate_sort = IntegerSort()
+        predicate = self._predicate("hourly_rate", rate_sort, search_constraints=["interval"])
+        self._given_ontology(sorts={rate_sort}, predicates={predicate})
+        query = ServiceQueryInterface(
+            "search_rooms",
+            HttpTarget("https://some-service.se/search"),
+            [ServiceParameter("hourly_rate", search_constraints={"interval"}, unit="SEK/hour")],
+        )
+        self._mocked_service_interface = Mock(spec=ServiceInterface)
+        self._mocked_service_interface.get_query.return_value = query
+
+    def _given_an_interval_constraint(self):
+        predicate = self._predicate("hourly_rate", IntegerSort(), search_constraints=["interval"])
+        self._constraints = Set([
+            SearchConstraintProposition(
+                predicate,
+                SearchConstraintProposition.INTERVAL,
+                lower=self._individual(40, IntegerSort()),
+                upper=self._individual(55, IntegerSort()),
+            )
+        ])
+
+    def _then_query_argument_preserves_interval_bounds_and_unit(self):
+        self.assertEqual({
+            "operator": "interval",
+            "sort": "integer",
+            "lower": 40,
+            "upper": 55,
+            "lower_inclusive": True,
+            "upper_inclusive": True,
+            "unit": "SEK/hour",
+        }, self._result[0].value)
+
+    def _given_a_datetime_interval_search_query(self):
+        date_sort = DateTimeSort()
+        predicate = self._predicate("event_date", date_sort, search_constraints=["interval"])
+        self._given_ontology(sorts={date_sort}, predicates={predicate})
+        query = ServiceQueryInterface(
+            "search_events",
+            HttpTarget("https://some-service.se/events"),
+            [ServiceParameter("event_date", search_constraints={"interval"})],
+        )
+        self._mocked_service_interface = Mock(spec=ServiceInterface)
+        self._mocked_service_interface.get_query.return_value = query
+
+    def _given_an_exclusive_datetime_interval_constraint(self):
+        date_sort = DateTimeSort()
+        predicate = self._predicate("event_date", date_sort, search_constraints=["interval"])
+        self._constraints = Set([
+            SearchConstraintProposition(
+                predicate,
+                SearchConstraintProposition.INTERVAL,
+                lower=self._ontology.create_individual(DateTime("2027-04-10T00:00:00+02:00"), date_sort),
+                upper=self._ontology.create_individual(DateTime("2027-04-20T00:00:00+02:00"), date_sort),
+                lower_inclusive=False,
+                upper_inclusive=True,
+            )
+        ])
+
+    def _then_query_argument_preserves_iso_datetime_bounds(self):
+        self.assertEqual({
+            "operator": "interval",
+            "sort": "datetime",
+            "lower": "2027-04-10T00:00:00+02:00",
+            "upper": "2027-04-20T00:00:00+02:00",
+            "lower_inclusive": False,
+            "upper_inclusive": True,
+        }, self._result[0].value)
+
+    def _given_a_calendar_date_interval_constraint(self):
+        date_sort = DateTimeSort()
+        predicate = self._predicate("event_date", date_sort, search_constraints=["interval"])
+        self._constraints = Set([
+            SearchConstraintProposition(
+                predicate,
+                SearchConstraintProposition.INTERVAL,
+                lower=self._ontology.create_individual(DateTime("2027-04-10"), date_sort),
+                upper=self._ontology.create_individual(DateTime("2027-04-20"), date_sort),
+            )
+        ])
+
+    def _then_query_argument_preserves_calendar_date_bounds(self):
+        self.assertEqual({
+            "operator": "interval",
+            "sort": "datetime",
+            "lower": "2027-04-10",
+            "upper": "2027-04-20",
+            "lower_inclusive": True,
+            "upper_inclusive": True,
+        }, self._result[0].value)
+
+    def _given_interval_query_for_a_predicate_without_capability(self):
+        rate_sort = IntegerSort()
+        predicate = self._predicate("hourly_rate", rate_sort)
+        self._given_ontology(sorts={rate_sort}, predicates={predicate})
+        query = ServiceQueryInterface(
+            "search_rooms",
+            HttpTarget("https://some-service.se/search"),
+            [ServiceParameter("hourly_rate", search_constraints={"interval"}, unit="SEK/hour")],
+        )
+        self._mocked_service_interface = Mock(spec=ServiceInterface)
+        self._mocked_service_interface.get_query.return_value = query
+
+    def _given_an_interval_constraint_for_unsupported_predicate(self):
+        predicate = self._predicate("hourly_rate", IntegerSort())
+        self._constraints = Set([
+            SearchConstraintProposition(
+                predicate,
+                SearchConstraintProposition.INTERVAL,
+                lower=self._individual(40, IntegerSort()),
+                upper=self._individual(55, IntegerSort()),
+            )
+        ])
+
+    def _when_query_arguments_are_preprocessed(self):
+        self._error = None
+        try:
+            self._when_preprocessing_query_arguments()
+        except UnsupportedSearchConstraintException as error:
+            self._error = error
+
+    def _then_search_constraint_is_rejected(self):
+        self.assertIsNotNone(self._error)
 
     def test_non_predicate_proposition_in_facts_is_tolerated(self):
         self._given_ontology(

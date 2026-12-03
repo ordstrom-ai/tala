@@ -3,6 +3,10 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- DDD V2: support typed `integer`, `real`, and ISO 8601 `datetime` intervals in
+  query service contracts. Numeric intervals require a declared unit;
+  datetime intervals are locale-independent and unitless. Unsupported
+  constraints fail during parameter binding rather than being silently omitted.
 
 ## [31.21.0] - 2026-12-02
 - DDD V2: add decision-scoped candidate plan operations for opening/resuming

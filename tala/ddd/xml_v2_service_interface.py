@@ -10,6 +10,7 @@ from tala.ddd.xml_v2_model import Diagnostic, ParsedDomain, SourceLocation
 from tala.model.ontology import Ontology
 
 INVALID_CONTRACT = "DDD2_INVALID_SERVICE_CONTRACT"
+INTERVAL_SORTS = {"integer", "real", "datetime"}
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,14 @@ def _build_parameters(operation):
     parameters, = operation.children_named("parameters")
     return [
         ServiceParameter(
-            parameter.attributes["predicate"], parameter.attributes.get("format"),
-            parameter.attributes.get("optional") in {"true", "1"}
+            parameter.attributes["predicate"],
+            parameter.attributes.get("format"),
+            parameter.attributes.get("optional") in {"true", "1"},
+            tuple(
+                constraint.replace("-", "_")
+                for constraint in parameter.attributes.get("search-constraints", "").split()
+            ),
+            parameter.attributes.get("unit"),
         ) for parameter in parameters.children
     ]
 
@@ -84,7 +91,7 @@ class _ServiceContractValidator:
         self.validate_operation_fields(operation)
         parameters, = operation.children_named("parameters")
         target, = operation.children_named("target")
-        self.validate_parameters(parameters)
+        self.validate_parameters(parameters, operation.name)
         binding, = target.children
         self.validate_content(target, children={"http", "frontend"})
         self.validate_content(binding, attributes={"endpoint"} if binding.name == "http" else ())
@@ -101,22 +108,76 @@ class _ServiceContractValidator:
             children.add("failure-reasons")
         self.validate_content(operation, attributes=attributes, children=children)
 
-    def validate_parameters(self, parameters):
+    def validate_parameters(self, parameters, operation_name):
         self.validate_content(parameters, children={"parameter"})
         seen = {}
         for parameter in parameters.children:
             name = parameter.attributes["predicate"]
-            self.validate_parameter(name, parameter)
+            self.validate_parameter(name, parameter, operation_name)
             self.validate_unique(name, parameter, seen, "DDD2_DUPLICATE_SERVICE_PARAMETER")
 
-    def validate_parameter(self, name, parameter):
-        self.validate_content(parameter, attributes={"predicate", "format", "optional", "sort"})
+    def validate_parameter(self, name, parameter, operation_name):
+        self.validate_content(
+            parameter, attributes={"predicate", "format", "optional", "sort", "search-constraints", "unit"}
+        )
         self.validate_predicate(name, parameter)
         format_value = parameter.attributes.get("format")
         if format_value is not None and format_value not in ServiceParameter.VALID_FORMATS:
             self.report(
                 "DDD2_INVALID_SERVICE_PARAMETER_FORMAT", f"Unsupported parameter format {format_value!r}", parameter
             )
+        self.validate_search_constraints(parameter, operation_name)
+
+    def validate_search_constraints(self, parameter, operation_name):
+        authored_constraints = parameter.attributes.get("search-constraints")
+        unit = parameter.attributes.get("unit")
+        if authored_constraints is None:
+            if unit is not None:
+                self.report(INVALID_CONTRACT, "A unit requires interval search-constraint support", parameter)
+            return
+        constraints = [constraint.replace("-", "_") for constraint in authored_constraints.split()]
+        if not constraints:
+            self.report(INVALID_CONTRACT, "Search-constraint support cannot be empty", parameter)
+            return
+        unit_is_blank = unit is not None and not unit.strip()
+        if unit_is_blank:
+            self.report(INVALID_CONTRACT, "A search-constraint unit must not be empty", parameter)
+        if operation_name != "query":
+            self.report(INVALID_CONTRACT, "Search constraints can only be accepted by queries", parameter)
+        if len(set(constraints)) != len(constraints):
+            self.report(INVALID_CONTRACT, "Search-constraint capabilities must be unique", parameter)
+        unsupported = set(constraints) - {"one_of", "include", "interval"}
+        if unsupported:
+            self.report(INVALID_CONTRACT, f"Unsupported search constraints {sorted(unsupported)}", parameter)
+        if unit is not None and not unit_is_blank and "interval" not in constraints:
+            self.report(INVALID_CONTRACT, "A unit requires interval search-constraint support", parameter)
+        predicate_name = parameter.attributes.get("predicate")
+        if predicate_name in self.ontology.predicates:
+            predicate = self.ontology.predicates[predicate_name]
+            supported = set(predicate.search_constraints)
+            undeclared = set(constraints) - supported
+            if undeclared:
+                self.report(
+                    "DDD2_UNDECLARED_SEARCH_CONSTRAINT",
+                    f"Predicate {predicate_name!r} does not declare {sorted(undeclared)}",
+                    parameter,
+                )
+            if "interval" in constraints:
+                sort_name = predicate.sort.name
+                if sort_name not in INTERVAL_SORTS:
+                    self.report(
+                        INVALID_CONTRACT,
+                        f"Interval search constraints require a numeric or datetime sort, not {sort_name!r}",
+                        parameter,
+                    )
+                elif sort_name == "datetime" and unit is not None:
+                    self.report(
+                        INVALID_CONTRACT, "Datetime interval bounds use ISO 8601 and must not declare a unit", parameter
+                    )
+                elif sort_name != "datetime" and unit is None:
+                    self.report(
+                        INVALID_CONTRACT, "Numeric interval search-constraint parameters require a unit", parameter
+                    )
 
     def validate_predicate(self, name, element):
         if name not in self.ontology.predicates:

@@ -169,6 +169,8 @@ class HttpServiceClient(AbstractServiceWrapper):
 
     def _parameter_bindings_to_json_dict(self, bindings, session):
         def binding_to_json(binding):
+            if binding.is_search_constraint_binding:
+                return binding.value
             if binding.is_multiple_instance_binding:
                 return [
                     http_formatting.fact_to_json_object(proposition, session) for proposition in binding.propositions

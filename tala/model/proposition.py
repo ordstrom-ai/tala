@@ -42,6 +42,7 @@ class Proposition(SemanticObject, AsSemanticExpressionMixin):
     SERVICE_ACTION_STARTED = "SERVICE_ACTION_STARTED"
     SERVICE_ACTION_TERMINATED = "SERVICE_ACTION_TERMINATED"
     PROPOSITION_SET = "PROPOSITION_SET"
+    SEARCH_CONSTRAINT = "SEARCH_CONSTRAINT"
     KNOWLEDGE_PRECONDITION = "KNOWLEDGE_PRECONDITION"
     ACTION_STATUS = "ACTION_STATUS"
     QUESTION_STATUS = "QUESTION_STATUS"
@@ -64,6 +65,7 @@ class Proposition(SemanticObject, AsSemanticExpressionMixin):
         SERVICE_ACTION_STARTED,
         SERVICE_ACTION_TERMINATED,
         PROPOSITION_SET,
+        SEARCH_CONSTRAINT,
         KNOWLEDGE_PRECONDITION,
         ACTION_STATUS,
         QUESTION_STATUS,
@@ -158,6 +160,9 @@ class Proposition(SemanticObject, AsSemanticExpressionMixin):
 
     def is_predicate_proposition(self):
         return self._type == Proposition.PREDICATE
+
+    def is_search_constraint_proposition(self):
+        return self._type == Proposition.SEARCH_CONSTRAINT
 
     def is_preconfirmation_proposition(self):
         return self._type == Proposition.PRECONFIRMATION
@@ -1052,6 +1057,187 @@ class PropositionSet(Proposition):
             obj.append_relationship("propositions_data", proposition.as_json_api_dict())
         obj.add_attribute("polarity", self.polarity)
         return obj.as_dict
+
+
+class SearchConstraintProposition(Proposition):
+    ONE_OF = "one_of"
+    INCLUDE = "include"
+    INTERVAL = "interval"
+    OPERATORS = {ONE_OF, INCLUDE, INTERVAL}
+
+    @classmethod
+    def create_from_json_api_data(cls, data, included):
+        predicate_entry = included.get_object_from_relationship(data["relationships"]["predicate"]["data"])
+        predicate = Predicate.create_from_json_api_data(predicate_entry, included)
+        operator = data["attributes"]["operator"]
+        polarity = data["attributes"]["polarity"]
+        values = cls._individuals_from_relationship("values", data, included)
+        bounds = cls._individuals_from_relationship("bounds", data, included)
+        if operator == cls.INTERVAL:
+            return cls(
+                predicate,
+                operator,
+                lower=bounds[0],
+                upper=bounds[1],
+                lower_inclusive=data["attributes"]["lower_inclusive"],
+                upper_inclusive=data["attributes"]["upper_inclusive"],
+                polarity=polarity,
+            )
+        return cls(predicate, operator, values=values, polarity=polarity)
+
+    @staticmethod
+    def _individuals_from_relationship(name, data, included):
+        relationship = data.get("relationships", {}).get(name)
+        if relationship is None:
+            return []
+        relationships = relationship["data"]
+        if relationships is None:
+            return []
+        try:
+            relationships[0]
+        except (TypeError, KeyError, IndexError):
+            relationships = [relationships]
+        return [
+            Individual.create_from_json_api_data(included.get_object_from_relationship(item), included)
+            for item in relationships
+        ]
+
+    def __init__(
+        self,
+        predicate,
+        operator,
+        values=None,
+        lower=None,
+        upper=None,
+        lower_inclusive=True,
+        upper_inclusive=True,
+        polarity=None,
+    ):
+        super().__init__(Proposition.SEARCH_CONSTRAINT, polarity)
+        if operator not in self.OPERATORS:
+            raise ValueError(f"Unsupported search-constraint operator {operator!r}")
+        self.predicate = predicate
+        self.operator = operator
+        self.values = tuple(values or ())
+        self.lower = lower
+        self.upper = upper
+        self.lower_inclusive = lower_inclusive
+        self.upper_inclusive = upper_inclusive
+        self._validate_constraint()
+
+    def _validate_constraint(self):
+        if self.operator in {self.ONE_OF, self.INCLUDE}:
+            if not self.values:
+                raise ValueError(f"Search constraint {self.operator!r} requires at least one value")
+            if self.lower is not None or self.upper is not None:
+                raise ValueError(f"Search constraint {self.operator!r} cannot have interval bounds")
+            values = self.values
+        else:
+            if self.values or self.lower is None or self.upper is None:
+                raise ValueError("Interval search constraints require exactly two bounds")
+            values = (self.lower, self.upper)
+        if any(value.sort != self.predicate.sort for value in values):
+            raise ValueError(f"Search constraint values must have sort {self.predicate.sort.name!r}")
+
+    def is_search_constraint_proposition(self):
+        return True
+
+    def is_ontology_specific(self):
+        return self.predicate.is_ontology_specific()
+
+    @property
+    def ontology_name(self):
+        return self.predicate.ontology_name
+
+    def is_incompatible_with(self, other):
+        if not self.is_positive():
+            return False
+        try:
+            if not other.is_search_constraint_proposition() or other.predicate != self.predicate:
+                return False
+            return self.operator != self.INCLUDE or other.operator == self.INTERVAL
+        except AttributeError:
+            return False
+
+    def as_json_api_dict(self):
+        obj = JSONAPIObject(
+            self.json_api_type,
+            self.json_api_id,
+            attributes={
+                "operator": self.operator,
+                "polarity": self.polarity,
+                "lower_inclusive": self.lower_inclusive,
+                "upper_inclusive": self.upper_inclusive,
+            },
+        )
+        obj.add_relationship("predicate", json_api.as_json_api_entry(self.predicate))
+        for individual in self.values:
+            obj.append_relationship("values", json_api.as_json_api_entry(individual))
+        if self.operator == self.INTERVAL:
+            obj.append_relationship("bounds", json_api.as_json_api_entry(self.lower))
+            obj.append_relationship("bounds", json_api.as_json_api_entry(self.upper))
+        return obj.as_dict
+
+    def as_dict(self):
+        return {
+            "_type": self.type_,
+            "_polarity": self.polarity,
+            "predicate": self.predicate,
+            "operator": self.operator,
+            "values": list(self.values),
+            "lower": self.lower,
+            "upper": self.upper,
+            "lower_inclusive": self.lower_inclusive,
+            "upper_inclusive": self.upper_inclusive,
+        }
+
+    def as_service_value(self, unit=None):
+        value = {"operator": self.operator, "sort": self.predicate.sort.name}
+        if self.operator in {self.ONE_OF, self.INCLUDE}:
+            value["values"] = [individual.sort.value_as_basic_type(individual.value) for individual in self.values]
+        else:
+            value.update({
+                "lower": self.lower.sort.value_as_basic_type(self.lower.value),
+                "upper": self.upper.sort.value_as_basic_type(self.upper.value),
+                "lower_inclusive": self.lower_inclusive,
+                "upper_inclusive": self.upper_inclusive,
+            })
+        if unit is not None:
+            value["unit"] = unit
+        return value
+
+    @property
+    def json_api_id(self):
+        return f"{self.type_}:{self.polarity}:{self}"
+
+    def __str__(self):
+        negation = "" if self.is_positive() else "~"
+        if self.operator in {self.ONE_OF, self.INCLUDE}:
+            values = ", ".join(str(value) for value in self.values)
+            return f"{negation}search_constraint({self.predicate.name}, {self.operator}, [{values}])"
+        lower_inclusive = str(self.lower_inclusive).lower()
+        upper_inclusive = str(self.upper_inclusive).lower()
+        return (
+            f"{negation}search_constraint({self.predicate.name}, interval, {self.lower}, {self.upper}, "
+            f"{lower_inclusive}, {upper_inclusive})"
+        )
+
+    def __eq__(self, other):
+        try:
+            return (
+                other.is_search_constraint_proposition() and self.predicate == other.predicate
+                and self.operator == other.operator and self.values == other.values and self.lower == other.lower
+                and self.upper == other.upper and self.lower_inclusive == other.lower_inclusive
+                and self.upper_inclusive == other.upper_inclusive and self.polarity == other.polarity
+            )
+        except AttributeError:
+            return False
+
+    def __hash__(self):
+        return hash((
+            self.type_, self.predicate, self.operator, self.values, self.lower, self.upper, self.lower_inclusive,
+            self.upper_inclusive, self.polarity
+        ))
 
 
 class UnderstandingProposition(PropositionWithSemanticContent):

@@ -134,6 +134,13 @@ class LambdaAbstractedPredicatePropositionLogic(SemanticObjectAndOntologySpecifi
                 or answer.predicate.is_feature_of(self._semantic_object.predicate)
             )
         ):
+            if answer.is_search_constraint_proposition():
+                if not answer.is_positive():
+                    raise DomainError("Search constraints must be positive commitments")
+                if not self._search_constraint_is_supported(answer):
+                    raise DomainError(
+                        f"Predicate {answer.predicate.name!r} does not accept search constraint {answer.operator!r}"
+                    )
             return answer
         elif answer.is_individual():
             if answer.is_positive():
@@ -155,6 +162,12 @@ class LambdaAbstractedPredicatePropositionLogic(SemanticObjectAndOntologySpecifi
 
     def is_resolved_by(self, answer):
         try:
+            is_search_constraint = answer.is_search_constraint_proposition()
+        except AttributeError:
+            is_search_constraint = False
+        if is_search_constraint:
+            return self._search_constraint_is_supported(answer) and answer.is_positive()
+        try:
             return (answer.predicate == self._semantic_object.predicate and answer.is_positive())
         except AttributeError:
             pass
@@ -162,6 +175,10 @@ class LambdaAbstractedPredicatePropositionLogic(SemanticObjectAndOntologySpecifi
             return answer.sort == self._semantic_object.sort and answer.is_positive()
         except AttributeError:
             return False
+
+    def _search_constraint_is_supported(self, answer):
+        return answer.predicate == self._semantic_object.predicate \
+            and answer.predicate.supports_search_constraint(answer.operator)
 
 
 class LambdaAbstractedGoalPropositionLogic(SemanticObjectSpecificLogic):
