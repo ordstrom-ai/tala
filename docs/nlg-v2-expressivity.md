@@ -27,8 +27,8 @@ Representative source fixtures include `tala/nlg/test/nlg.json`,
 
 ## Caller-owned differences
 
-The following are intentional V2 boundary changes, but each must be checked
-against actual caller requirements before release:
+The following are intentional V2 boundary changes. Check them against a caller's
+actual requirements before that caller adopts V2:
 
 - Callers load/convert V1 model data into the native version-2 object before
   calling `compile_model`; V2 does not decode compressed payloads or import V1
@@ -44,12 +44,13 @@ against actual caller requirements before release:
 - Malformed V1 patterns must be corrected when authored as native move patterns;
   V2 rejects unbalanced delimiters instead of repairing or prefix-matching them.
 
-## Release gate
+## Caller adoption checks
 
-Before releasing V2, compare every known producer model and real caller input
-against this matrix. For each requirement, record a native V2 model and moves,
-then verify the resulting `GeneratedUtterance`, including move content, caller
-context, persona, response selection, and silence where applicable. Include negative cases
-for unsupported moves, missing values, malformed patterns, and incomplete move
-lists. Do not claim complete expressivity based only on hand-authored tests or
-these synthetic fixtures.
+Before a caller switches to V2, compare that caller's producer model and real
+move/context inputs against this matrix. For each requirement, record a native
+V2 model and moves, then verify the resulting `GeneratedUtterance`, including
+move content, caller context, persona, response selection, and silence where
+applicable. Include negative cases for unsupported moves, missing values,
+malformed patterns, and incomplete move lists. Keep compatibility claims scoped
+to the caller/model combinations actually verified; hand-authored tests and
+synthetic fixtures alone do not establish caller compatibility.

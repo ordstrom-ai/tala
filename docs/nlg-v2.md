@@ -83,4 +83,4 @@ falling back to V1. V2 is not automatically selected by existing clients;
 consumers update their model data and call sites, validate the new model, and
 opt in explicitly. The current V1 interface remains available for callers that
 have not migrated. See the [expressivity audit](nlg-v2-expressivity.md) for the
-tracked capability matrix and remaining release checks.
+tracked capability matrix and caller adoption checks.
