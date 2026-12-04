@@ -9,6 +9,12 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   errors, and never imports or falls back to V1; the existing V1 runtime remains
   unchanged.
 
+## [31.22.0] - 2026-12-03
+- DDD V2: support typed `integer`, `real`, and ISO 8601 `datetime` intervals in
+  query service contracts. Numeric intervals require a declared unit;
+  datetime intervals are locale-independent and unitless. Unsupported
+  constraints fail during parameter binding rather than being silently omitted.
+
 ## [31.21.0] - 2026-12-02
 - DDD V2: add decision-scoped candidate plan operations for opening/resuming
   decision contexts and capturing, retaining, referencing, comparing, selecting,

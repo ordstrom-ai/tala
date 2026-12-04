@@ -8,7 +8,7 @@ from unittest.mock import patch, Mock
 from tala.ddd.services.service_interface import ServiceParameter
 from tala.model.individual import Individual
 from tala.model.predicate import Predicate
-from tala.model.proposition import PredicateProposition
+from tala.model.proposition import PredicateProposition, SearchConstraintProposition
 from tala.model.polarity import Polarity
 from tala.model.question import WhQuestion
 from tala.model.service_query_result import QueryResultFromService
@@ -19,7 +19,7 @@ from tala.model.sort import Sort
 import tala.ddd.services.http
 from tala.ddd.extended_ddd import ExtendedDDD
 from tala.ddd.services.http import HttpServiceClient, HttpServiceInvocationException
-from tala.ddd.services.parameters.binding import SingleInstanceParameterBinding
+from tala.ddd.services.parameters.binding import SearchConstraintParameterBinding, SingleInstanceParameterBinding
 
 
 class HttpServiceClientTest(unittest.TestCase):
@@ -159,6 +159,35 @@ class HttpServiceClientTest(unittest.TestCase):
             }),
             expected_headers={"Content-type": "application/json"}
         )
+
+    def test_search_constraint_parameter_is_sent_as_a_typed_value(self):
+        self.given_search_constraint_parameter_binding()
+
+        self.when_search_constraint_binding_is_formatted()
+
+        self.then_search_constraint_is_sent_without_fact_formatting()
+
+    def given_search_constraint_parameter_binding(self):
+        parameter = self._mock_service_parameter("hourly_rate")
+        constraint = Mock(spec=SearchConstraintProposition)
+        constraint.as_service_value.return_value = {
+            "operator": "interval",
+            "sort": "real",
+            "lower": 40.0,
+            "upper": 55.0,
+            "lower_inclusive": True,
+            "upper_inclusive": True,
+            "unit": "SEK/hour",
+        }
+        self._constraint_value = constraint.as_service_value.return_value
+        self._constraint_binding = SearchConstraintParameterBinding(parameter, constraint, [constraint])
+
+    def when_search_constraint_binding_is_formatted(self):
+        client = HttpServiceClient(self._mock_logger, "mock_endpoint", "mock_query")
+        self._formatted_constraint = client._parameter_bindings_to_json_dict([self._constraint_binding], {})
+
+    def then_search_constraint_is_sent_without_fact_formatting(self):
+        self.assertEqual({"hourly_rate": self._constraint_value}, self._formatted_constraint)
 
     def given_session(self, entities, session_id):
         self._session = {"session_id": session_id, "entities": entities}

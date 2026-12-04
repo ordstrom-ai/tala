@@ -13,6 +13,7 @@ CONFLICT_CODES = {
     "dynamic": "DDD2_CONFLICTING_SORT_DECLARATIONS",
     "feature-of": "DDD2_CONFLICTING_FEATURES",
     "multiple-instances": "DDD2_CONFLICTING_MULTIPLICITY",
+    "search-constraints": "DDD2_CONFLICTING_SEARCH_CONSTRAINTS",
 }
 PURE_LITERAL_SORTS = {"boolean", "integer", "real", "string", "person_name", "datetime"}
 
@@ -237,7 +238,7 @@ class _OntologyResolver:
         predicates = [
             Predicate(
                 self.ontology_name, name, self.sorts[attributes["sort"]], attributes.get("feature-of"),
-                attributes.get("multiple-instances", False)
+                attributes.get("multiple-instances", False), attributes.get("search-constraints", ())
             ) for name, attributes in self.predicate_attributes.items()
         ]
         return Ontology(self.ontology_name, self.sorts.values(), predicates, self.individuals, self.evidence.actions)

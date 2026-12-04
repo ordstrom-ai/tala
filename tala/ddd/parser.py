@@ -38,7 +38,7 @@ from tala.model.proposition import (
     GoalProposition, PropositionSet, ServiceActionStartedProposition, ServiceActionTerminatedProposition,
     ServiceResultProposition, ResolvednessProposition, PreconfirmationProposition, UnderstandingProposition,
     RejectedPropositions, PrereportProposition, PredicateProposition, KnowledgePreconditionProposition,
-    ImplicationProposition, ActionStatusProposition
+    ImplicationProposition, ActionStatusProposition, SearchConstraintProposition
 )
 from tala.model.question import (
     AltQuestion, YesNoQuestion, WhQuestion, KnowledgePreconditionQuestion, ConsequentQuestion
@@ -66,7 +66,7 @@ class _Token:
 
 
 class _Tokenizer:
-    _SYMBOLS = set("()[]{},:*=?~.-")
+    _SYMBOLS = set("()[]{},:*=?~.-+")
 
     def __init__(self, text):
         self._text = text
@@ -493,6 +493,8 @@ class _RecursiveDescentParser:
     def _parse_proposition_or_terminal(self):
         if self._stream.match_symbol("~"):
             return self._parse_proposition_expression()
+        if self._stream.match_ident("search_constraint"):
+            return self._parse_proposition_expression()
         if self._stream.match_ident("set"):
             return self._parse_proposition_expression()
         if self._stream.match_ident("goal"):
@@ -540,6 +542,8 @@ class _RecursiveDescentParser:
         if self._stream.match_symbol("~"):
             self._stream.consume_symbol("~")
             polarity = "neg"
+        if self._stream.match_ident("search_constraint"):
+            return self._parse_search_constraint_proposition(polarity)
         if self._stream.match_ident("goal"):
             self._stream.consume_ident("goal")
             self._stream.consume_symbol("(")
@@ -708,6 +712,64 @@ class _RecursiveDescentParser:
         if polarity is not None:
             return _AstNode("literal", f"~{self._parse_identifier_or_literal()}")
         raise ParseFailure()
+
+    def _parse_search_constraint_proposition(self, polarity):
+        self._stream.consume_ident("search_constraint")
+        self._stream.consume_symbol("(")
+        predicate = self._stream.consume_ident().value
+        self._stream.consume_symbol(",")
+        operator = self._stream.consume_ident().value
+        if operator in {SearchConstraintProposition.ONE_OF, SearchConstraintProposition.INCLUDE}:
+            self._stream.consume_symbol(",")
+            values = self._parse_bracketed_list(self._parse_identifier_or_literal)
+            self._stream.consume_symbol(")")
+            return _AstNode(
+                "proposition", {
+                    "type": "search_constraint",
+                    "predicate": predicate,
+                    "operator": operator,
+                    "values": values,
+                    "polarity": polarity,
+                }
+            )
+        if operator == SearchConstraintProposition.INTERVAL:
+            self._stream.consume_symbol(",")
+            lower = self._parse_search_constraint_bound()
+            self._stream.consume_symbol(",")
+            upper = self._parse_search_constraint_bound()
+            self._stream.consume_symbol(",")
+            lower_inclusive = self._parse_boolean_literal()
+            self._stream.consume_symbol(",")
+            upper_inclusive = self._parse_boolean_literal()
+            self._stream.consume_symbol(")")
+            return _AstNode(
+                "proposition", {
+                    "type": "search_constraint",
+                    "predicate": predicate,
+                    "operator": operator,
+                    "lower": lower,
+                    "upper": upper,
+                    "lower_inclusive": lower_inclusive,
+                    "upper_inclusive": upper_inclusive,
+                    "polarity": polarity,
+                }
+            )
+        raise ParseFailure(f"Unsupported search-constraint operator {operator!r}")
+
+    def _parse_search_constraint_bound(self):
+        if self._stream.match_ident("datetime") and self._stream.match_symbol("(", offset=1):
+            self._stream.consume_ident("datetime")
+            self._stream.consume_symbol("(")
+            value = self._parse_raw_until_closing_paren()
+            self._stream.consume_symbol(")")
+            return f"datetime({value})"
+        return self._parse_identifier_or_literal()
+
+    def _parse_boolean_literal(self):
+        value = self._stream.consume_ident().value
+        if value not in {"true", "false"}:
+            raise ParseFailure(f"Expected a Boolean literal, got {value!r}")
+        return value == "true"
 
     def _parse_call_expression(self):
         name = self._stream.consume_ident().value
@@ -1079,6 +1141,22 @@ class _AstBuilder:
 
     def _build_proposition(self, value):
         prop_type = value["type"]
+        if prop_type == "search_constraint":
+            predicate = self._parser._parse_predicate(value["predicate"])
+            operator = value["operator"]
+            polarity = self._parser._parse_polarity("~" if value.get("polarity") == "neg" else "")
+            if operator == SearchConstraintProposition.INTERVAL:
+                return SearchConstraintProposition(
+                    predicate,
+                    operator,
+                    lower=self._parser._parse_individual(value["lower"], predicate.sort),
+                    upper=self._parser._parse_individual(value["upper"], predicate.sort),
+                    lower_inclusive=value["lower_inclusive"],
+                    upper_inclusive=value["upper_inclusive"],
+                    polarity=polarity,
+                )
+            values = [self._parser._parse_individual(item, predicate.sort) for item in value["values"]]
+            return SearchConstraintProposition(predicate, operator, values=values, polarity=polarity)
         if prop_type == "goal":
             goal = self.build(value["goal"])
             polarity = self._parser._parse_polarity("~" if value.get("polarity") == "neg" else "")
@@ -1299,6 +1377,8 @@ class Parser:
         raise ParseFailure()
 
     def _parse_individual_of_sort(self, string, sort):
+        if sort.is_datetime_sort():
+            return self._parse_individual_of_datetime_sort(string)
         m = re.search(r'^(.+)$', string)
         if m:
             individual_value = m.group(1)

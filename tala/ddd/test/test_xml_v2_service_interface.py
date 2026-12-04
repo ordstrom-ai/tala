@@ -78,6 +78,127 @@ class TestXMLV2ServiceInterfaceCompiler:
 
         self.then_the_frontend_action_preserves_parameter_metadata()
 
+    def test_query_declares_supported_search_constraints_and_unit(self):
+        self.given_service_contracts(
+            '<query name="rooms"><parameters>'
+            '<parameter predicate="search_area" search-constraints="one-of include"/>'
+            '<parameter predicate="hourly_rate" search-constraints="interval" unit="SEK/hour"/>'
+            '</parameters><target><http endpoint="https://example.invalid/rooms"/></target></query>',
+            declarations=(
+                '<ontology><sort name="area"/>'
+                '<predicate name="search_area" sort="area" multiple-instances="true" '
+                'search-constraints="one-of include"/>'
+                '<predicate name="hourly_rate" sort="real" search-constraints="interval"/></ontology>'
+            ),
+        )
+
+        self.when_the_source_is_compiled()
+        self.when_the_service_interface_round_trips_through_the_existing_json_api()
+
+        self.then_query_preserves_search_constraint_capabilities()
+
+    def test_datetime_interval_query_uses_iso_bounds_without_a_unit(self):
+        self.given_service_contracts(
+            '<query name="events"><parameters>'
+            '<parameter predicate="event_date" search-constraints="interval"/>'
+            '</parameters><target><http endpoint="https://example.invalid/events"/></target></query>',
+            declarations=(
+                '<ontology><predicate name="event_date" sort="datetime" search-constraints="interval"/>'
+                '</ontology>'
+            ),
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_datetime_interval_contract_has_no_unit()
+
+    def then_datetime_interval_contract_has_no_unit(self):
+        assert self.result.diagnostics == ()
+        query, = self.result.service_interface.queries
+        parameter, = query.parameters
+        assert parameter.search_constraints == ("interval", )
+        assert parameter.unit is None
+
+    def test_datetime_interval_query_rejects_an_explicit_unit(self):
+        self.given_service_contracts(
+            '<query name="events"><parameters>'
+            '<parameter predicate="event_date" search-constraints="interval" unit="day"/>'
+            '</parameters><target><http endpoint="https://example.invalid/events"/></target></query>',
+            declarations=(
+                '<ontology><predicate name="event_date" sort="datetime" search-constraints="interval"/>'
+                '</ontology>'
+            ),
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_compilation_fails_at("DDD2_INVALID_SERVICE_CONTRACT", "parameter")
+
+    def test_string_interval_query_is_rejected(self):
+        self.given_service_contracts(
+            '<query name="events"><parameters>'
+            '<parameter predicate="event_name" search-constraints="interval" unit="text"/>'
+            '</parameters><target><http endpoint="https://example.invalid/events"/></target></query>',
+            declarations=(
+                '<ontology><predicate name="event_name" sort="string" search-constraints="interval"/>'
+                '</ontology>'
+            ),
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_compilation_fails_at("DDD2_INVALID_SERVICE_CONTRACT", "parameter")
+
+    def then_query_preserves_search_constraint_capabilities(self):
+        assert self.result.diagnostics == ()
+        query, = self.result.service_interface.queries
+        self.assert_constraint_parameter_metadata(query.parameters)
+        restored_query, = self.restored.queries
+        self.assert_constraint_parameter_metadata(restored_query.parameters)
+
+    def test_rejects_query_constraint_capabilities_not_declared_by_the_predicate(self):
+        self.given_service_contracts(
+            '<query name="search_area"><parameters>'
+            '<parameter predicate="search_area" search-constraints="one-of"/>'
+            '</parameters><target><http endpoint="https://example.invalid/search"/></target></query>',
+            declarations='<ontology><predicate name="search_area" sort="string"/></ontology>',
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_compilation_fails_at("DDD2_UNDECLARED_SEARCH_CONSTRAINT", "parameter")
+
+    def test_rejects_numeric_interval_parameters_without_a_unit(self):
+        self.given_service_contracts(
+            '<query name="duration"><parameters>'
+            '<parameter predicate="duration" search-constraints="interval"/>'
+            '</parameters><target><http endpoint="https://example.invalid/search"/></target></query>',
+            declarations=(
+                '<ontology><predicate name="duration" sort="real" search-constraints="interval"/></ontology>'
+            ),
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_compilation_fails_at("DDD2_INVALID_SERVICE_CONTRACT", "parameter")
+
+    def test_rejects_search_constraint_capabilities_on_actions(self):
+        self.given_service_contracts(
+            '<action name="filter"><parameters>'
+            '<parameter predicate="area" search-constraints="one-of"/>'
+            '</parameters><target><http endpoint="https://example.invalid/filter"/></target></action>',
+            declarations='<ontology><predicate name="area" sort="string" search-constraints="one-of"/></ontology>',
+        )
+
+        self.when_the_source_is_compiled()
+
+        self.then_compilation_fails_at("DDD2_INVALID_SERVICE_CONTRACT", "parameter")
+
+    @staticmethod
+    def assert_constraint_parameter_metadata(parameters):
+        assert [parameter.search_constraints for parameter in parameters] == [("one_of", "include"), ("interval", )]
+        assert [parameter.unit for parameter in parameters] == [None, "SEK/hour"]
+
     def given_service_contracts(self, operations, *, declarations=""):
         self.source_path = "services.xml"
         self.source = (

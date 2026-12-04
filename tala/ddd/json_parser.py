@@ -39,7 +39,8 @@ from tala.model.lambda_abstraction import (
 from tala.model.proposition import (
     Proposition, GoalProposition, PropositionSet, PredicateProposition, ResolvednessProposition, PrereportProposition,
     ImplicationProposition, UnderstandingProposition, KnowledgePreconditionProposition, PreconfirmationProposition,
-    RejectedPropositions, ServiceResultProposition, ActionStatusProposition, ServiceActionStartedProposition,
+    RejectedPropositions, ServiceResultProposition, ActionStatusProposition, SearchConstraintProposition,
+    ServiceActionStartedProposition,
     ServiceActionTerminatedProposition, NumberOfAlternativesProposition, QuestionStatusProposition, MuteProposition,
     UnmuteProposition, QuitProposition, PredictedProposition
 )
@@ -126,7 +127,10 @@ def create_predicate(name, definition):
     feature_of_name = definition.get("feature_of_name", definition.get("_feature_of_name"))
     multiple_instances = definition.get("multiple_instances", definition.get("_multiple_instances"))
     ontology_name = definition.get("_ontology_name", definition.get("ontology_name"))
-    return Predicate(ontology_name, name, create_sort(sort_definition), feature_of_name, multiple_instances)
+    search_constraints = definition.get("search_constraints", ())
+    return Predicate(
+        ontology_name, name, create_sort(sort_definition), feature_of_name, multiple_instances, search_constraints
+    )
 
 
 def create_individual(individual, sort):
@@ -989,6 +993,17 @@ class NonCheckingJSONParser():
     def parse_proposition(self, data):
         if data["_type"] == Proposition.PREDICATE:
             return self._create_predicate_proposition(data)
+        if data["_type"] == Proposition.SEARCH_CONSTRAINT:
+            return SearchConstraintProposition(
+                self.parse_predicate(data["predicate"]),
+                data["operator"],
+                values=[self.parse_individual(item) for item in data["values"]],
+                lower=self.parse_individual(data["lower"]) if data["lower"] is not None else None,
+                upper=self.parse_individual(data["upper"]) if data["upper"] is not None else None,
+                lower_inclusive=data["lower_inclusive"],
+                upper_inclusive=data["upper_inclusive"],
+                polarity=data["_polarity"],
+            )
         if data["_type"] == Proposition.GOAL:
             goal = self.parse_goal(data["_content"])
             polarity = data.get("_polarity")
