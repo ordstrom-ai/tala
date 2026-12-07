@@ -258,6 +258,8 @@ class _PlanBuilder:
         for item in block.children:
             if item.name == "inform":
                 items.extend(self.build_inform(item))
+            elif item.name == "findout":
+                items.extend(self.build_findout(item))
             else:
                 items.append(self.build_item(item))
         return items
@@ -271,17 +273,8 @@ class _PlanBuilder:
         if item.name == "greet":
             _check_shape(item)
             return Greet()
-        if item.name in {"findout", "raise"}:
-            question_attributes = {"alternatives-predicate", "allow-answer-from-pcom"} if item.name == "findout" else ()
-            question = self.build_raising_question(item, additional_attributes=question_attributes)
-            if item.name == "findout":
-                return Findout(
-                    self.domain.name,
-                    question,
-                    allow_answer_from_pcom=self.build_remembered_answer_policy(item),
-                    alts_predicate=self.build_alternatives_predicate(item),
-                )
-            return Raise(self.domain.name, question)
+        if item.name == "raise":
+            return Raise(self.domain.name, self.build_raising_question(item))
         if item.name == "bind":
             _check_shape(
                 item,
@@ -338,11 +331,8 @@ class _PlanBuilder:
                 empty_predicate=get_predicate("empty-predicate"),
             )
         if item.name in {"forget", "forget-shared"}:
-            _check_shape(item, attributes={"predicate", "sort"}, children={"action-status"})
             forget_operation = Forget if item.name == "forget" else ForgetShared
-            target = self.build_proposition(self.single_child(item, "action-status")
-                                            ) if item.children else (self.get_source_predicate(item))
-            return forget_operation(target)
+            return forget_operation(self.build_forget_target(item))
         if item.name == "forget-all":
             _check_shape(item)
             return ForgetAll()
@@ -479,6 +469,32 @@ class _PlanBuilder:
         if proposition.predicate != query_predicate:
             raise _UnsupportedSource(item, "Yes-no service query predicate must match its proposition")
         return YesNoQuestion(proposition)
+
+    def build_forget_target(self, item):
+        if not item.children:
+            _check_shape(item, attributes={"predicate", "sort"})
+            return self.get_source_predicate(item)
+        _check_shape(item, children={"proposition", "action-status"})
+        return self.build_proposition(self.single_child(item, "proposition or action status"))
+
+    def build_findout(self, item):
+        question = self.build_raising_question(
+            item, additional_attributes={"alternatives-predicate", "allow-answer-from-pcom", "force"}
+        )
+        findout = Findout(
+            self.domain.name,
+            question,
+            allow_answer_from_pcom=self.build_remembered_answer_policy(item),
+            alts_predicate=self.build_alternatives_predicate(item),
+        )
+        if item.attributes.get("force", "false") not in TRUE_VALUES:
+            return [findout]
+        question_type = item.attributes.get("question-type", "wh-question")
+        if question_type != "wh-question" and not (
+            question_type == "yn-question" and question.content.is_predicate_proposition()
+        ):
+            raise _UnsupportedSource(item, "force requires a predicate-backed WH or yes/no question")
+        return [Forget(question.predicate), findout]
 
     def build_raising_question(self, item, *, additional_attributes=()):
         question_type = item.attributes.get("question-type")

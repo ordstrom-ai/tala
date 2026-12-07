@@ -245,6 +245,14 @@ named with `alternatives-predicate`. WH and goal-question configurations retain
 their authored alternatives. It also supports `signal-action-completion` and
 `once` wrapping supported plan items. `signal-action-failure` preserves its
 reason and optional action; `change-ddd` preserves its target package name.
+`findout force="true"` clears answers for the predicate immediately before
+asking a predicate-backed WH or yes/no question. Use `force="false"` (the
+default) to leave those answers in place. Goal and alternative questions do
+not support forcing. To remove only one value, use
+`<forget><proposition predicate="label" value="red"/></forget>`.
+`forget-shared` accepts the same child and leaves private beliefs intact.
+Using the `predicate` attribute without a child instead forgets all values
+of that predicate in the respective stores.
 When a plan uses `once`, pass the ontology synthesis result's `marker_names` so
 compilation uses the same private Boolean markers already in the ontology.
 WH question configurations may include ordered `<alt><proposition …/></alt>`
