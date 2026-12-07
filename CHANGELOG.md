@@ -4,6 +4,12 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
 
+## [31.24.0] - 2026-12-07
+- DDD V2: use `findout force="true"` to clear answers before asking a
+  predicate-backed WH or yes/no question.
+- DDD V2: pass a `<proposition>` child to `forget` or `forget-shared` to remove
+  one value without removing other values of that predicate.
+
 ## [31.23.0] - 2026-12-04
 - NLG: add an opt-in native V2 model where rules associate ordered dialogue
   moves with explicit wording/silence response options, move content, caller

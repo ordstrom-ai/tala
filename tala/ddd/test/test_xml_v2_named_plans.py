@@ -69,6 +69,74 @@ class TestXMLV2NamedPlanCompiler:
         expected = ActionStatusProposition(self.ontology.create_action("finish_task"), Done())
         assert forget_item.content == expected
 
+    @pytest.mark.parametrize(
+        "operation, forget_item_class", [("forget", plan_item.Forget), ("forget-shared", plan_item.ForgetShared)]
+    )
+    def test_compiles_forgetting_one_predicate_value(self, operation, forget_item_class):
+        self.given_a_plan_that_forgets_one_label(operation)
+
+        self.when_the_named_plans_are_compiled()
+
+        self.then_only_the_named_label_is_the_forget_target(forget_item_class)
+
+    def given_a_plan_that_forgets_one_label(self, operation):
+        self.given_a_plan_with_memory_operation(
+            f'<{operation}><proposition predicate="label" value="red"/></{operation}>'
+        )
+
+    def given_a_plan_with_memory_operation(self, operation):
+        self.source_path = "plan-memory.xml"
+        self.source = f'''<domain version="2" id="plan-memory">
+  <ontology><predicate name="label" sort="string"/><predicate name="ready" sort="boolean"/></ontology>
+  <plan id="task"><goal><perform action="task"/></goal><content>{operation}</content></plan>
+</domain>'''
+
+    def then_only_the_named_label_is_the_forget_target(self, forget_item_class):
+        assert self.result.diagnostics == ()
+        domain = self.result.domain
+        forget, = domain.get_plan(domain.get_goal_for_plan_id("task")).iter_stack()
+        predicate = self.ontology.get_predicate("label")
+        red = self.ontology.create_individual("red", sort=predicate.sort)
+        assert forget == forget_item_class(PredicateProposition(predicate, red))
+
+    @pytest.mark.parametrize(
+        "attributes, descriptor, predicate", [
+            ('predicate="label"', '', 'label'),
+            ('question-type="yn-question"', '<proposition predicate="ready"/>', 'ready'),
+        ]
+    )
+    @pytest.mark.parametrize("force, should_forget", [("true", True), ("false", False)])
+    def test_forced_findout_forgets_the_predicate_before_asking(
+        self, attributes, descriptor, predicate, force, should_forget
+    ):
+        self.given_a_plan_with_memory_operation(f'<findout {attributes} force="{force}">{descriptor}</findout>')
+
+        self.when_the_named_plans_are_compiled()
+
+        self.then_the_findout_only_forgets_when_forced(predicate, should_forget)
+
+    def then_the_findout_only_forgets_when_forced(self, predicate_name, should_forget):
+        assert self.result.diagnostics == ()
+        domain = self.result.domain
+        *preceding, findout = domain.get_plan(domain.get_goal_for_plan_id("task")).iter_stack()
+        predicate = self.ontology.get_predicate(predicate_name)
+        assert findout.type_ == plan_item.TYPE_FINDOUT
+        assert findout.question.predicate == predicate
+        assert preceding == ([plan_item.Forget(predicate)] if should_forget else [])
+
+    @pytest.mark.parametrize(
+        "question", [
+            '<findout question-type="goal" force="true"/>',
+            '<findout question-type="yn-question" force="true"><perform action="task"/></findout>',
+        ]
+    )
+    def test_rejects_forcing_a_non_predicate_question(self, question):
+        self.given_a_plan_with_memory_operation(question)
+
+        self.when_the_named_plans_are_compiled()
+
+        self.then_the_unsupported_item_is_reported()
+
     def test_compiles_frontend_service_action_preconfirmation_and_confirmation_options(self):
         self.given_a_frontend_service_action_in_a_named_plan()
 
