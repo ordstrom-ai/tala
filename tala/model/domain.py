@@ -564,7 +564,7 @@ class Domain(AsJSONMixin, JSONAPIMixin):
             raise DomainError("no plan with id '%s' in domain '%s'" % (plan_id, self.name)) from error
         goal = plan_info["goal"]
         if goal.is_perform_goal():
-            return PerformGoal(goal.action, goal.target, plan_id)
+            return PerformGoal(goal.action, selected_plan_id=plan_id)
         return ResolveGoal(goal.question, goal.target, plan_id)
 
     def _get_plan_info(self, goal, plan_id=None):

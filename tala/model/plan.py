@@ -136,7 +136,8 @@ class Plan(Stack, SemanticObject):
         def get_id():
             if plan_id is None:
                 return f"{goal.ontology_name}:{goal.type_}:{goal.content}"
-            identity = (goal.ontology_name, goal.type_, goal.target, str(goal.content), plan_id)
+            goal_kind = (goal.type_, goal.target) if goal.is_resolve_goal() else (goal.type_,)
+            identity = (goal.ontology_name, *goal_kind, str(goal.content), plan_id)
             encoded = urlsafe_b64encode(json.dumps(identity, separators=(",", ":")).encode("ascii"))
             # Legacy plan IDs always contain colons; this format cannot overlap them.
             return "named-plan-" + encoded.decode("ascii")

@@ -470,7 +470,7 @@ class DomainCompiler(XmlCompiler):
         if goal_type == "perform":
             action_name = self._get_mandatory_attribute(element, "action")
             action = self._ontology.create_action(action_name)
-            return Perform(action, SYS)
+            return Perform(action)
         elif goal_type == "resolve":
             question = self._compile_question(element, "question_type")
             return Resolve(question, SYS)

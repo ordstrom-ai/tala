@@ -1,6 +1,7 @@
 from tala.model.goal import Goal, ResolveGoal, PerformGoal
 from tala.model import speaker
 from tala.testing.lib_test_case import LibTestCase
+from tala.utils.json_api import IncludedObject
 
 
 class GoalTests(LibTestCase):
@@ -54,6 +55,26 @@ class ResolveGoalTest(LibTestCase):
 
 
 class PerformGoalTest(LibTestCase):
+    def test_perform_goal_roundtrips_without_a_target(self):
+        self.given_a_perform_goal_with_a_selected_plan()
+        self.when_the_goal_is_serialized_and_restored()
+        self.then_the_action_and_selected_plan_are_preserved_without_a_target()
+
+    def given_a_perform_goal_with_a_selected_plan(self):
+        self.goal = PerformGoal(self.buy_action, selected_plan_id="example-plan")
+
+    def when_the_goal_is_serialized_and_restored(self):
+        serialized = self.goal.as_json_api_dict()
+        self.goal_resource = serialized["data"]
+        self.restored_goal = Goal.create_from_json_api_data(self.goal_resource, IncludedObject(serialized["included"]))
+
+    def then_the_action_and_selected_plan_are_preserved_without_a_target(self):
+        assert "target" not in self.goal_resource["attributes"]
+        assert "_target" not in self.goal.as_dict()
+        assert self.restored_goal == self.goal
+        assert hash(self.restored_goal) == hash(self.goal)
+        assert self.restored_goal.selected_plan_id == "example-plan"
+
     def test_equality(self):
         goal = PerformGoal(self.top_action)
         identical_goal = PerformGoal(self.top_action)

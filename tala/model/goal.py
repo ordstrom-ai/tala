@@ -9,6 +9,7 @@ from tala.utils.as_semantic_expression import AsSemanticExpressionMixin
 
 PERFORM = "PERFORM_GOAL"
 RESOLVE = "RESOLVE_GOAL"
+_NO_TARGET = object()
 
 
 class Goal(SemanticObject, AsSemanticExpressionMixin):
@@ -16,20 +17,20 @@ class Goal(SemanticObject, AsSemanticExpressionMixin):
     def create_from_json_api_data(cls, data, included):
         content = included.get_object_from_relationship(data["relationships"]["content"]["data"])
         type_ = data["attributes"]["type_"]
-        target = data["attributes"]["target"]
         selected_plan_id = data["attributes"].get("selected_plan_id")
 
         if type_.endswith(RESOLVE):
             question = Question.create_from_json_api_data(content, included)
-            return Resolve(question, target, selected_plan_id)
+            return Resolve(question, data["attributes"]["target"], selected_plan_id)
         if type_.endswith(PERFORM):
             action = Action.create_from_json_api_data(content, included)
-            return Perform(action, target, selected_plan_id)
+            return Perform(action, selected_plan_id=selected_plan_id)
         raise Exception(f"Unsupported goal: '{type_}'")
 
-    def __init__(self, goal_type, target, selected_plan_id=None):
+    def __init__(self, goal_type, target=_NO_TARGET, selected_plan_id=None):
         self._goal_type = goal_type
-        self._target = target
+        if target is not _NO_TARGET:
+            self._target = target
         self._selected_plan_id = selected_plan_id
 
     def is_goal(self):
@@ -69,29 +70,40 @@ class Goal(SemanticObject, AsSemanticExpressionMixin):
 
     def __eq__(self, other):
         try:
-            return other.target == self.target and other.type_ == self.type_
+            return other._goal_kind_key() == self._goal_kind_key() and not other.has_semantic_content()
         except AttributeError:
             return False
 
     def __hash__(self):
-        return hash((self._goal_type, self._target))
+        return hash(self._goal_kind_key())
 
     def __repr__(self):
-        return "%s(%s, %s)" % (Goal.__name__, self._goal_type, self._target)
+        return "%s(%s)" % (Goal.__name__, ", ".join(map(str, self._goal_kind_key())))
 
     def __str__(self):
         return repr(self)
 
     @staticmethod
     def goal_target_filter(target_speaker):
-        return lambda goal: goal.target == target_speaker
+        def matches(goal):
+            try:
+                return goal.target == target_speaker
+            except AttributeError:
+                return False
+
+        return matches
+
+    def _goal_kind_key(self):
+        try:
+            return self.type_, self.target
+        except AttributeError:
+            return (self.type_,)
 
 
 class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
-    def __init__(self, goal_type, target, content, selected_plan_id=None):
+    def __init__(self, goal_type, content, *, target=_NO_TARGET, selected_plan_id=None):
         Goal.__init__(self, goal_type, target, selected_plan_id)
         SemanticObjectWithContent.__init__(self, content)
-        self._content = content
 
     @property
     def content(self):
@@ -101,18 +113,19 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
         return True
 
     def __hash__(self):
+        key = (self._goal_kind_key(), self._content)
         try:
-            return hash((self._goal_type, self._target, self._content, self.ontology_name))
+            return hash((*key, self.ontology_name))
         except NotImplementedError:
-            return hash((self._goal_type, self._target, self._content))
+            return hash(key)
 
     def __repr__(self):
+        values = (*self._goal_kind_key(), self._content)
         try:
-            return "%s(%s, %s, %s, %s)" % (
-                GoalWithSemanticContent.__name__, self.ontology_name, self._goal_type, self._target, self._content
-            )
+            values = (self.ontology_name, *values)
         except NotImplementedError:
-            return "%s(%s, %s, %s)" % (GoalWithSemanticContent.__name__, self._goal_type, self._target, self._content)
+            pass
+        return "%s(%s)" % (GoalWithSemanticContent.__name__, ", ".join(map(str, values)))
 
     def __eq__(self, other):
         def ontologies_match():
@@ -124,8 +137,7 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
             return other.is_goal() \
                 and other.has_semantic_content() \
                 and other.content == self.content \
-                and other.target == self.target \
-                and other.type_ == self.type_ \
+                and other._goal_kind_key() == self._goal_kind_key() \
                 and ontologies_match()
         except AttributeError:
             pass
@@ -138,7 +150,8 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
 
     @property
     def json_api_id(self):
-        identifier = f"{self.type_}.{self.target}:{self.content}"
+        goal_kind = ".".join(map(str, self._goal_kind_key()))
+        identifier = f"{goal_kind}:{self.content}"
         if self.selected_plan_id is not None:
             ontology = self.ontology_name if self.is_ontology_specific() else None
             return "selected-plan:" + json.dumps((identifier, ontology, self.selected_plan_id), separators=(",", ":"))
@@ -146,7 +159,9 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
 
     @property
     def json_api_attributes(self):
-        attributes = ["type_", "target"]
+        attributes = ["type_"]
+        if self.is_resolve_goal():
+            attributes.append("target")
         if self.selected_plan_id is not None:
             attributes.append("selected_plan_id")
         return attributes
@@ -157,9 +172,9 @@ class GoalWithSemanticContent(Goal, SemanticObjectWithContent):
 
 
 class Perform(GoalWithSemanticContent):
-    def __init__(self, action, target=speaker.SYS, selected_plan_id=None):
+    def __init__(self, action, *, selected_plan_id=None):
         assert action.is_action()
-        GoalWithSemanticContent.__init__(self, PERFORM, target, action, selected_plan_id)
+        super().__init__(PERFORM, action, selected_plan_id=selected_plan_id)
 
     def is_perform_goal(self):
         return True
@@ -185,7 +200,7 @@ class PerformGoal(Perform):
 class Resolve(GoalWithSemanticContent):
     def __init__(self, question, target, selected_plan_id=None):
         assert question.is_question()
-        GoalWithSemanticContent.__init__(self, RESOLVE, target, question, selected_plan_id)
+        super().__init__(RESOLVE, question, target=target, selected_plan_id=selected_plan_id)
 
     def is_resolve_goal(self):
         return True

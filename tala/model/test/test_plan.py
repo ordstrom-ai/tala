@@ -99,7 +99,7 @@ class PlanTests(LibTestCase):
                 'relationships': {
                     'goal': {
                         'data': {
-                            'id': 'PERFORM_GOAL.SYS:mock_action',
+                            'id': 'PERFORM_GOAL:mock_action',
                             'type': 'tala.model.goal.Perform'
                         }
                     },
@@ -122,10 +122,9 @@ class PlanTests(LibTestCase):
                 'type': 'tala.model.action'
             }, {
                 'attributes': {
-                    'target': 'SYS',
                     'type_': 'PERFORM_GOAL'
                 },
-                'id': 'PERFORM_GOAL.SYS:mock_action',
+                'id': 'PERFORM_GOAL:mock_action',
                 'relationships': {
                     'content': {
                         'data': {
@@ -242,7 +241,7 @@ class PlanTests(LibTestCase):
                 'relationships': {
                     'goal': {
                         'data': {
-                            'id': 'PERFORM_GOAL.SYS:mock_action',
+                            'id': 'PERFORM_GOAL:mock_action',
                             'type': 'tala.model.goal.Perform'
                         }
                     },
@@ -268,10 +267,9 @@ class PlanTests(LibTestCase):
                 'type': 'tala.model.action'
             }, {
                 'attributes': {
-                    'target': 'SYS',
                     'type_': 'PERFORM_GOAL'
                 },
-                'id': 'PERFORM_GOAL.SYS:mock_action',
+                'id': 'PERFORM_GOAL:mock_action',
                 'relationships': {
                     'content': {
                         'data': {
