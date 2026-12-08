@@ -87,18 +87,20 @@ class Plan(Stack, SemanticObject):
         reraise_on_resume = plan_data["attributes"].get("reraise_on_resume", True)
         max_answers = int(plan_data["attributes"].get("max_answers", -1))
         alternatives_predicate = plan_data["attributes"].get("alternatives_predicate", None)
+        abort_cleanup_predicates = plan_data["attributes"].get("abort_cleanup_predicates", ())
 
         return (
-            goal, Plan(list(generate_plan_items())), list(generate_postplan_items()), downdate_conditions, superactions,
-            preferred, unrestricted_accommodation, reraise_on_resume, max_answers, alternatives_predicate,
-            accommodate_without_feedback, list(generate_completion_items())
+            goal, Plan(list(generate_plan_items()), abort_cleanup_predicates), list(generate_postplan_items()),
+            downdate_conditions, superactions, preferred, unrestricted_accommodation, reraise_on_resume, max_answers,
+            alternatives_predicate, accommodate_without_feedback, list(generate_completion_items())
         )
 
-    def __init__(self, content=None):
+    def __init__(self, content=None, abort_cleanup_predicates=()):
         if content is None:
             content = set()
         Stack.__init__(self, content=content)
         SemanticObject.__init__(self)
+        self.abort_cleanup_predicates = tuple(abort_cleanup_predicates)
 
     def is_ontology_specific(self):
         if not all([proposition.is_ontology_specific() for proposition in self.content]):
@@ -126,6 +128,7 @@ class Plan(Stack, SemanticObject):
         on_completion=None,
         plan_id=None,
         accommodation_policy=None,
+        abort_cleanup_predicates=(),
     ):
         if goal is None:
             plan_obj = JSONAPIObject("tala.model.plan", self.json_api_id)
@@ -153,7 +156,7 @@ class Plan(Stack, SemanticObject):
                     "reraise_on_resume": reraise_on_resume,
                     "max_answers": max_answers,
                     "alternatives_predicate": alternatives_predicate,
-                    "unrestricted_accommodation": unrestricted_accommodation
+                    "unrestricted_accommodation": unrestricted_accommodation,
                 },
                 "relationships": {},
                 "meta": {
@@ -164,6 +167,8 @@ class Plan(Stack, SemanticObject):
         }
 
         obj = JSONAPIObject.create_from_dict(dict_)
+        if abort_cleanup_predicates:
+            obj.add_attribute("abort_cleanup_predicates", list(abort_cleanup_predicates))
         if plan_id is not None:
             obj.add_attribute("plan_id", plan_id)
         if accommodation_policy is not None:

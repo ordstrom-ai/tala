@@ -138,6 +138,28 @@ class CommitmentsTests(unittest.TestCase):
     def given_commitment_was_removed(self, commitment):
         self.commitments.remove(commitment)
 
+    def test_consuming_a_previous_commitment_removes_its_value_and_metadata(self):
+        self.given_a_previous_commitment_ready_for_consumption()
+
+        self.when_the_previous_commitment_is_consumed()
+
+        self.then_the_previous_commitment_and_its_metadata_are_removed()
+
+    def given_a_previous_commitment_ready_for_consumption(self):
+        self.previous_commitment = ActionStatusProposition(Action("some_action", "some_ontology"), Done())
+        self.commitments = Commitments(
+            pcom=[self.previous_commitment],
+            meta_pcom={self.previous_commitment: (None, 1)},
+        )
+
+    def when_the_previous_commitment_is_consumed(self):
+        self.was_consumed = self.commitments.consume_previous_commitment(self.previous_commitment)
+
+    def then_the_previous_commitment_and_its_metadata_are_removed(self):
+        self.assertTrue(self.was_consumed)
+        self.assertNotIn(self.previous_commitment, self.commitments.pcom)
+        self.assertNotIn(self.previous_commitment, self.commitments.meta_pcom)
+
     def test_creation_from_dict_single_commitment(self):
         self.maxDiff = None
         self.given_commitments_as_dict({

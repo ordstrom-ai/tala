@@ -9,6 +9,7 @@ from tala.ddd.xml_v2_ontology import XMLV2OntologySynthesizer
 from tala.model.action_status import Done
 from tala.model.goal import PerformGoal
 from tala.model.lambda_abstraction import LambdaAbstractedGoalProposition
+from tala.model.domain import Domain
 from tala.model.plan import Plan
 from tala.model import plan_item
 from tala.model.proposition import ActionStatusProposition, PredicateProposition
@@ -19,6 +20,80 @@ RECOVERY_FIXTURE = Path(__file__).parent / "fixtures" / "xml_v2" / "named_plan_r
 
 
 class TestXMLV2NamedPlanCompiler:
+    def test_compiles_abort_cleanup_predicate_declarations(self):
+        self.given_a_plan_with_abort_cleanup_predicates()
+
+        self.when_abort_cleanup_is_compiled()
+
+        self.then_the_abort_cleanup_predicates_are_retained_for_the_plan()
+
+    def given_a_plan_with_abort_cleanup_predicates(self):
+        self.source_path = "abort-cleanup.xml"
+        self.source = '''<domain version="2" id="abort-cleanup">
+  <ontology>
+    <predicate name="city" sort="string"/>
+    <predicate name="note" sort="string"/>
+  </ontology>
+  <plan id="navigate">
+    <goal><perform action="navigate"/></goal>
+    <content><findout predicate="city"/></content>
+    <abort-cleanup>
+      <predicate name="city"/>
+      <predicate name="note"/>
+    </abort-cleanup>
+  </plan>
+</domain>'''
+
+    def when_abort_cleanup_is_compiled(self):
+        self.parsed = DDDXMLV2Frontend().parse(self.source, source_path=self.source_path)
+        if self.parsed.domain is None:
+            self.result = None
+            return
+        self.synthesized = XMLV2OntologySynthesizer().synthesize(self.parsed.domain)
+        if self.synthesized.ontology is None:
+            self.result = None
+            return
+        self.ontology = self.synthesized.ontology
+        self.result = XMLV2NamedPlanCompiler().compile(
+            self.parsed.domain, self.ontology, ddd_name="fixture", marker_names=self.synthesized.marker_names
+        )
+        if self.result.domain is not None:
+            serialized = self.result.domain.as_json_api_dict()
+            self.restored_domain = Domain.create_from_json_api_data(
+                serialized["data"], IncludedObject(serialized["included"]), self.ontology
+            )
+
+    def then_the_abort_cleanup_predicates_are_retained_for_the_plan(self):
+        self.then_compilation_stages_completed()
+        assert self.result.diagnostics == ()
+        goal = self.result.domain.get_goal_for_plan_id("navigate")
+        assert self.restored_domain.get_abort_cleanup_predicates(goal) == (
+            self.ontology.get_predicate("city"), self.ontology.get_predicate("note")
+        )
+
+    def test_rejects_abort_cleanup_predicate_that_is_not_single_valued(self):
+        self.given_a_plan_with_multi_instance_abort_cleanup_predicate()
+
+        self.when_abort_cleanup_is_compiled()
+
+        self.then_abort_cleanup_rejects_a_multi_instance_predicate()
+
+    def then_abort_cleanup_rejects_a_multi_instance_predicate(self):
+        self.then_compilation_stages_completed()
+        assert self.result.domain is None
+        assert any("single-valued" in diagnostic.message for diagnostic in self.result.diagnostics)
+
+    def given_a_plan_with_multi_instance_abort_cleanup_predicate(self):
+        self.given_a_plan_with_abort_cleanup_predicates()
+        self.source = self.source.replace(
+            '<predicate name="city" sort="string"/>', '<predicate name="city" sort="string" multiple-instances="true"/>'
+        )
+
+    def then_compilation_stages_completed(self):
+        assert self.parsed.domain is not None, self.parsed.diagnostics
+        assert self.synthesized.ontology is not None, self.synthesized.diagnostics
+        assert self.result is not None
+
     def test_compiles_goal_named_jump_and_replacement_targets(self):
         self.given_goal_named_transitions()
 

@@ -35,5 +35,19 @@ class ActionTests(LibTestCase):
         self.assertTrue(action.is_action())
         self.assertFalse(non_action.is_action())
 
+    def test_abort_is_a_default_action(self):
+        self.given_the_abort_action()
+        self.when_checking_its_action_identity()
+        self.then_it_is_identified_as_abort()
+
+    def given_the_abort_action(self):
+        self.abort_action = self.ontology.create_action("abort")
+
+    def when_checking_its_action_identity(self):
+        self.is_abort_action = self.abort_action.is_abort_action()
+
+    def then_it_is_identified_as_abort(self):
+        self.assertTrue(self.is_abort_action)
+
     def test_actions_are_hashable(self):
         {self.buy_action}

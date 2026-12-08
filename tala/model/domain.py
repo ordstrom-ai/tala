@@ -73,6 +73,7 @@ class Domain(AsJSONMixin, JSONAPIMixin):
                 definition = {
                     "goal": goal,
                     "plan": plan,
+                    "abort_cleanup_predicates": list(plan.abort_cleanup_predicates),
                     "postplan": postplan,
                     "on_completion": on_completion,
                     "postconds": downdate_conditions,
@@ -471,12 +472,14 @@ class Domain(AsJSONMixin, JSONAPIMixin):
             superactions = plan.get("superactions", [])
             unrestricted_accommodation = plan.get("unrestricted_accommodation", False)
             on_completion = plan.get("on_completion", [])
+            abort_cleanup_predicates = plan.get("abort_cleanup_predicates", ())
             domain_object.append_relationship(
                 "plans",
                 actual_plan.as_json_api_dict(
                     goal, preferred, accommodate_without_feedback, restart_on_completion, reraise_on_resume,
-                    max_answers, alternatives_predicate, postplan, downdate_conditions, superactions,
-                    unrestricted_accommodation, on_completion, plan.get("plan_id"), plan.get("accommodation_policy")
+                    max_answers, alternatives_predicate, postplan, downdate_conditions,
+                    superactions, unrestricted_accommodation, on_completion, plan.get("plan_id"),
+                    plan.get("accommodation_policy"), abort_cleanup_predicates
                 )
             )
 
@@ -550,6 +553,10 @@ class Domain(AsJSONMixin, JSONAPIMixin):
 
     def get_accommodation_policy(self, goal: Goal, plan_id: str | None = None) -> AccommodationPolicy | None:
         return self._get_plan_info(goal, plan_id).get("accommodation_policy")
+
+    def get_abort_cleanup_predicates(self, goal: Goal, plan_id: str | None = None):
+        predicate_names = self._get_plan_info(goal, plan_id).get("abort_cleanup_predicates", ())
+        return tuple(self.ontology.get_predicate(name) for name in predicate_names)
 
     def accommodation_feedback_enabled(self, goal: Goal) -> bool:
         policy = self.get_accommodation_policy(goal)

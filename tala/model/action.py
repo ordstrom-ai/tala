@@ -6,6 +6,7 @@ from tala.utils.as_semantic_expression import AsSemanticExpressionMixin
 TOP = "top"
 UP = "up"
 HOW = "how"
+ABORT = "abort"
 
 
 def has_valid_action_name_prefix(name: str) -> bool:
@@ -49,6 +50,9 @@ class Action(OntologySpecificSemanticObject, AsSemanticExpressionMixin):
 
     def is_how_action(self):
         return self.value == HOW
+
+    def is_abort_action(self):
+        return self.value == ABORT
 
     def __str__(self):
         return self.value
