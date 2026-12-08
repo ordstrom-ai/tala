@@ -4,6 +4,8 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
 
+## [32.0.0] - 2026-12-08
+
 - `PerformGoal(action)` no longer takes or serializes a `target`; its identity
   is the action. Pass `selected_plan_id` by keyword. Older serialized perform
   goals still load, ignoring their former target. `ResolveGoal` keeps its target.
