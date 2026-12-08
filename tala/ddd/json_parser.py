@@ -1114,10 +1114,8 @@ class NonCheckingJSONParser():
         if data is None:
             return None
         if data.get("_goal_type") == PERFORM:
-            target = data.get("_target")
             action = self.parse_action(data["_content"])
-            goal = PerformGoal(action, target=target)
-            return goal
+            return PerformGoal(action, selected_plan_id=data.get("selected_plan_id"))
         if data.get("_goal_type") == RESOLVE:
             target = data.get("_target")
             question = self.parse_question(data["_content"])

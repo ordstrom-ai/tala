@@ -158,7 +158,7 @@ class TestNamedPlanSelection:
         assert "selected_plan_id" not in self.serialized_goal
         assert "_selected_plan_id" not in self.serialized_goal
         assert "selected_plan_id" not in self.legacy_resource["attributes"]
-        assert self.legacy_resource["id"] == "PERFORM_GOAL.SYS:collect-name"
+        assert self.legacy_resource["id"] == "PERFORM_GOAL:collect-name"
 
     def test_falls_back_to_the_first_named_plan_when_none_is_preferred(self):
         self.given_two_named_plans_without_preference()

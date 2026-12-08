@@ -4,6 +4,10 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
 
+- `PerformGoal(action)` no longer takes or serializes a `target`; its identity
+  is the action. Pass `selected_plan_id` by keyword. Older serialized perform
+  goals still load, ignoring their former target. `ResolveGoal` keeps its target.
+
 ## [31.24.0] - 2026-12-07
 - DDD V2: use `findout force="true"` to clear answers before asking a
   predicate-backed WH or yes/no question.
