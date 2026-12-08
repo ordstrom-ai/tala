@@ -4,6 +4,15 @@ record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
 
+## [32.1.0] - 2026-12-08
+- DDD V2: declare single-valued predicates whose current answers an application
+  may roll back when aborting a plan. Dialogue runtimes decide and execute the
+  rollback; ordinary shared answers remain available to other plans until then.
+- Model: add the built-in `abort` action identity for dialogue runtimes to end
+  an active task without reporting successful completion.
+- Model: add `Commitments.consume_previous_commitment` to remove a previous
+  answer and its provenance metadata together.
+
 ## [32.0.0] - 2026-12-08
 
 - `PerformGoal(action)` no longer takes or serializes a `target`; its identity
