@@ -8,7 +8,7 @@ ROOT_CHILDREN = {
 }
 PLAN_CHILDREN = {
     "goal", "content", "preferred", "accommodation", "on-downdate", "on-completion", "downdate-condition",
-    "superaction"
+    "superaction", "abort-cleanup"
 }
 PLAN_ITEMS = {
     "forget", "forget-shared", "forget-all", "forget-instructional-plan", "log", "greet", "invoke-service-query",
@@ -181,6 +181,22 @@ class _SourceValidator:
                 self.report("DDD2_INVALID_PLAN_STRUCTURE", "Expected one perform or resolve goal", plan)
             else:
                 self.validate_goal_descriptor(descriptor)
+        abort_cleanup_blocks = plan.children_named("abort-cleanup")
+        if len(abort_cleanup_blocks) > 1:
+            self.report("DDD2_INVALID_ABORT_CLEANUP", "Plan accepts at most one abort-cleanup block", plan)
+        for block in abort_cleanup_blocks:
+            self.validate_abort_cleanup(block)
+
+    def validate_abort_cleanup(self, block):
+        if block.attributes or block.text.strip():
+            self.report("DDD2_INVALID_ABORT_CLEANUP", "Abort cleanup accepts predicate children only", block)
+        if not block.children:
+            self.report("DDD2_INVALID_ABORT_CLEANUP", "Abort cleanup requires at least one predicate", block)
+        for child in block.children:
+            if child.name != "predicate" or child.children or child.text.strip():
+                self.report("DDD2_INVALID_ABORT_CLEANUP", "Abort cleanup accepts predicate children only", child)
+            if not child.attributes.get("name", "").strip():
+                self.report("DDD2_INVALID_ABORT_CLEANUP", "Abort cleanup predicate requires a name", child)
 
     def validate_goal_descriptor(self, descriptor):
         if descriptor.name == "perform":

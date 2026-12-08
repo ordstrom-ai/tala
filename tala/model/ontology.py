@@ -48,7 +48,7 @@ class DddOntology:
     pass
 
 
-DEFAULT_ACTIONS = {"top", "up", "how"}
+DEFAULT_ACTIONS = {"top", "up", "how", "abort"}
 
 
 class Ontology(AsJSONMixin, JSONAPIMixin):

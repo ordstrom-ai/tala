@@ -93,23 +93,26 @@ class _PlanBuilder:
                 "id", "preferred", "resume-feedback", "restart-on-completion", "max-answers", "alternatives-predicate"
             },
             children={
-                "goal", "content", "preferred", "on-downdate", "accommodation", "downdate-condition", "superaction"
+                "goal", "content", "preferred", "on-downdate", "accommodation", "downdate-condition", "superaction",
+                "abort-cleanup"
             }
         )
         goal, = source.children_named("goal")
         content, = source.children_named("content")
         _check_shape(goal, children={"perform", "resolve"})
         is_authored_top_menu = plan.goal.name == "perform" and plan.goal.attributes.get("action") == "top"
+        abort_cleanup_predicates = self.build_abort_cleanup_predicates(source)
         definition = {
             "plan_id": None if is_authored_top_menu else plan.id,
             "goal": self.build_goal(plan.goal),
-            "plan": Plan(reversed(self.build_items(content))),
+            "plan": Plan(reversed(self.build_items(content)), abort_cleanup_predicates=abort_cleanup_predicates),
             "preferred": self.build_preference(source),
             "reraise_on_resume": plan.attributes.get("resume-feedback", "true") in TRUE_VALUES,
             "restart_on_completion": plan.attributes.get("restart-on-completion", "false") in TRUE_VALUES,
             "postplan": [
                 item for block in source.children_named("on-downdate") for item in self.build_cleanup_items(block)
             ],
+            "abort_cleanup_predicates": abort_cleanup_predicates,
             "postconds": [
                 self.build_downdate_condition(block) for block in source.children_named("downdate-condition")
             ],
@@ -134,6 +137,26 @@ class _PlanBuilder:
         if policy_blocks:
             definition["accommodation_policy"] = self.build_accommodation_policy(policy_blocks[0])
         return definition
+
+    def build_abort_cleanup_predicates(self, source):
+        blocks = source.children_named("abort-cleanup")
+        if not blocks:
+            return ()
+        block, = blocks
+        _check_shape(block, children={"predicate"})
+        predicate_names = []
+        for declaration in block.children:
+            _check_shape(declaration, attributes={"name"})
+            name = declaration.attributes.get("name", "").strip()
+            predicate = self.ontology.predicates.get(name)
+            if predicate is None:
+                raise _UnsupportedSource(declaration, f"Unknown abort-cleanup predicate {name!r}")
+            if predicate.allows_multiple_instances():
+                raise _UnsupportedSource(declaration, f"Abort-cleanup predicate {name!r} must be single-valued")
+            if name in predicate_names:
+                raise _UnsupportedSource(declaration, f"Duplicate abort-cleanup predicate {name!r}")
+            predicate_names.append(name)
+        return tuple(predicate_names)
 
     def build_superaction(self, source):
         _check_shape(source, attributes={"action"})
@@ -941,16 +964,15 @@ class XMLV2NamedPlanCompiler:
                 diagnostics.append(error.diagnostic)
         if diagnostics:
             return NamedPlanCompilationResult(None, tuple(diagnostics))
-        return NamedPlanCompilationResult(
-            Domain(
-                ddd_name,
-                domain.name,
-                ontology,
-                definitions,
-                parameters=parameters,
-                dependencies=dependencies,
-                queries=queries,
-                default_questions=default_questions,
-                validators=validators
-            )
+        compiled_domain = Domain(
+            ddd_name,
+            domain.name,
+            ontology,
+            definitions,
+            parameters=parameters,
+            dependencies=dependencies,
+            queries=queries,
+            default_questions=default_questions,
+            validators=validators
         )
+        return NamedPlanCompilationResult(compiled_domain)

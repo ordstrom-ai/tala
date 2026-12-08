@@ -85,7 +85,7 @@ class TestOntologyBasic(TestOntology):
     def test_actions_with_additional_action(self):
         self._given_ontology(actions={"buy"})
         self._when_get_actions_is_called()
-        self._then_result_is({"buy", "top", "up", "how"})
+        self._then_result_is({"buy", "top", "up", "how", "abort"})
 
     def _when_get_actions_is_called(self):
         self._result = self._ontology.actions
@@ -111,7 +111,7 @@ class TestOntologyBasic(TestOntology):
     def test_default_actions_included_in_get_actions(self):
         self._given_ontology()
         self._when_get_actions_is_called()
-        self._then_result_is({"top", "up", "how"})
+        self._then_result_is({"top", "up", "how", "abort"})
 
     def test_default_actions_missing_from_get_ddd_specific_actions(self):
         self._given_ontology()

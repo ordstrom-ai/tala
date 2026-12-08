@@ -176,6 +176,13 @@ class Commitments(AsSemanticExpressionMixin, AsJSONMixin):
         if proposition in self._backing_set:
             self.remove(proposition)
 
+    def consume_previous_commitment(self, proposition) -> bool:
+        if proposition not in self._pcom:
+            return False
+        self._pcom.remove(proposition)
+        self._meta_pcom.pop(proposition, None)
+        return True
+
     def __str__(self):
         return str(self._backing_set)
 
@@ -212,8 +219,6 @@ class Commitments(AsSemanticExpressionMixin, AsJSONMixin):
                         to_purge.append(fact)
 
             for fact in to_purge:
-                self.pcom.remove(fact)
-                if fact in self._meta_pcom:
-                    del self._meta_pcom[fact]
+                self.consume_previous_commitment(fact)
         except Exception:
             pass
