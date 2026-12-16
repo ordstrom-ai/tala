@@ -1,15 +1,14 @@
-# NLG V2 expressivity audit
+# NLG V2 capabilities and migration
 
-This audit maps NLG capabilities visible in Tala's tracked test models to the
-native V2 format. It is a capability checklist, not proof that every downstream
-model or caller requirement is known. The tracked examples are test fixtures,
-not a production-consumer inventory.
+This guide summarizes patterns supported by Tala's native V2 format and the
+boundaries callers must account for. It does not claim compatibility for any
+particular downstream model or caller.
 
-## Tracked capability coverage
+## Capabilities
 
-| Capability in tracked models | Native V2 representation | Status and boundary |
+| Capability | Native V2 representation | Behavior and boundary |
 |---|---|---|
-| Exact single-move wording | `"moves": ["greet"]` | Covered by native compile, match, and generation tests. |
+| Exact single-move wording | `"moves": ["greet"]` | A single rule can match and word one exact move. |
 | Generalized answer arguments | `"moves": ["answer(temperature({value}))"]` | Captures one complete move value, including nested and quoted values. |
 | Legacy predicate, validity, proposition-set, individual, propositional, and ICM patterns | Explicit move patterns with named `{name}` captures | Expressible as ordinary rules; function-name captures and complete nested argument captures are supported. The six legacy groups and their precedence do not exist in V2. |
 | Context placeholders | `{context.city}` | Caller supplies one flat mapping of presentation-ready values. V2 does not merge fact collections or recursively lexicalize values. |
@@ -19,11 +18,6 @@ not a production-consumer inventory.
 | Combined multi-move wording | `"moves": ["ack", "ask"]` | Matches the complete ordered input list. V2 never applies a suffix rule while discarding a prefix. |
 | Deliberate silence | `"responses": [{"silence": true}]` | Distinct from a missing rule or empty wording; can also be one choice among spoken responses in the same rule. |
 | Arbitrary predicate with a quoted-string answer | An explicit rule such as `"moves": ["answer({predicate}(\"{text}\"))"]` | Predicate and decoded string content are captured; no implicit catch-all exists, so declare it after more specific rules. |
-
-Representative source fixtures include `tala/nlg/test/nlg.json`,
-`tala/nlg/test/nlg_data.json`, `tala/nlg/test/nlg_en.json`,
-`tala/nlg/test/nlg_iod_sv.json`, and
-`tala/utils/test/styrstall_buddy_generator.json`.
 
 ## Caller-owned differences
 
