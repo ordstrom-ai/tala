@@ -28,9 +28,8 @@ from a local machine or create a release as part of ordinary PR work.
    CI and merged PRs do not by themselves prove this documentation is finalized.
 5. Wait for the required `tests` Actions check to pass on the resulting `main`
    commit. Record that exact commit SHA; do not make further commits before
-   creating the release for it. Dependency freshness is required at submission,
-   not rerun on the resulting `main` commit or during publication. Application,
-   lint, build, and artifact checks remain required.
+   creating the release for it. Application, lint, build, and artifact checks
+   remain required.
 
 Tala's package version is derived from Git tags with `setuptools-scm`; do not
 manually change the package version in `pyproject.toml` for a release.
@@ -45,8 +44,9 @@ manually change the package version in `pyproject.toml` for a release.
    notes before publishing. Copy only the release body, not preparation status,
    dependency warnings, `Unreleased` notes, or the internal finalization checklist.
 3. Publish the GitHub Release. Publishing—not saving a draft—triggers the
-   PyPI workflow. The `pypi` environment currently has no required-reviewer
-   protection, so the workflow can start publishing immediately.
+   PyPI workflow. Confirm that the `pypi` environment's required-reviewer
+   protection is configured as intended; publication can trigger the workflow
+   immediately if no approval is required.
 4. In Actions, verify that the **Publish Tala to PyPI** run succeeds for the
    release tag. It checks that the exact tag commit passed the required `main`
    tests, builds a wheel and source distribution, verifies their versions, and
@@ -75,12 +75,3 @@ manually change the package version in `pyproject.toml` for a release.
   its own `main` tests pass.
 - Report the failed release and its tag, commit SHA, workflow run, and PyPI
   publication status. Do not commit or expose PyPI credentials.
-
-## Automation
-
-The existing release-triggered workflow already validates the tagged commit,
-builds and checks the distribution files, and publishes to PyPI. A separate
-release-preparation Action is not needed for the current release cadence. If
-preparation becomes repetitive, consider a manual, non-publishing validation
-workflow that checks a proposed version and commit and produces a release
-checklist. It must not create tags or publish a GitHub Release automatically.

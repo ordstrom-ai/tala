@@ -31,16 +31,11 @@ admission policy is therefore mandatory even with this guard.
 
 ## Transcript text is not diagnostic overflow
 
-A diagnostic snapshot acknowledgement is not proof that an utterance was stored
-in the restricted transcript ledger or can be retrieved by an authorized viewer.
 Recognized transcript-bearing events are not written to diagnostic snapshots.
 Their original standard-log fields are retained even when a strict renderer was
-requested. Until specialized archival and protected retrieval are validated, a
-large transcript event may remain over budget with an explicit unavailable
-status. Processing continues; missing content must be presented as a gap.
-
-This release does not remove transcript text, approve new personal-data capture,
-enable storage, or provide the pending protected transcript viewer/search.
+requested. A large transcript event may therefore remain over budget with an
+explicit unavailable status. Snapshot storage is not transcript archival or
+retrieval.
 
 ## Outcomes
 
@@ -85,9 +80,7 @@ duplicate handlers or close existing host handlers. The lock is not held during
 ordinary logging, admission checks, or snapshot writes.
 
 `BlobLogSnapshotStore` is an immutable-write/read storage adapter with an injected
-private container client and validated UUID/prefix paths. It performs no content
-admission or redaction itself. Its client must enforce bounded network
-timeouts/retries and use approved identities/permissions. No resource, role,
-container, credentials, SAS URL, service wiring, or live Azure proof is supplied
-by this code. Authorized durability/retrieval and integrity checks remain release
-and rollout gates for actual capture.
+container client and validated UUID/prefix paths. It performs no content
+admission or redaction itself. The application supplies the storage client and
+must configure its timeouts, identities, and permissions. The adapter does not
+provision storage or authorize sensitive-data capture.

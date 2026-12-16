@@ -233,8 +233,6 @@ record before 12.0.0, see CHANGELOG.legacy.md.
   Isolate overlapping producer state and connection/startup/send failures while
   preserving consumer event/data/text, MQTT messages, and 31.4.0 pronunciation
   replacement/pass-through behavior. Legacy session-ID calls remain supported.
-- CI: require dependency freshness on PR submissions, not again on resulting
-  `main` commits. Application tests, lint, and artifact checks still run on both.
 
 ## [31.4.0] - 2026-11-13
 - SSE/MQTT streaming: add `PRONUNCIATION_REPLACEMENTS_ENABLED` to disable

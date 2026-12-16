@@ -73,14 +73,14 @@ invalid JSON. It defaults to `True`; set it to `False` to disable the retry.
 Structured responses do not use this repair retry: malformed structured JSON
 raises `GPTStructuredOutputError`.
 
-## Opt-in phase-aware budgets (Task #161)
+## Opt-in phase-aware budgets
 
 `GPT_REQUEST_POLICIES` is a JSON object keyed by `workload:priority`, for example
 `interactive:1` or `background:200`. Each configured profile requires positive
 finite `assignment_seconds`, `first_content_seconds`, `completion_seconds`, and
 `total_seconds`, plus a positive integer `max_attempts` **including the initial
-attempt**. Missing profiles leave legacy behavior selected. No numerical live
-defaults are provided; choose values from latency evidence and review them before
+attempt**. Missing profiles leave legacy behavior selected. No numerical defaults
+are provided; choose values from latency evidence and review them before
 enabling a profile. Priority is retained on retries, never escalated automatically.
 
 The assignment budget includes queue, slot and rate-pacing waits. The model clock
@@ -89,11 +89,12 @@ first non-whitespace generated-text delta, not headers, roles, usage, SSE commen
 or filler speech. Completion and total deadlines also bound a stream after output
 starts. A filler never resets these clocks.
 
-`GPTRequest` selects an interactive profile by default. Use `workload="background"`
-for ingestion and an explicit `retry_budget=RequestBudget(...)` when repair calls
-or a downstream service must share a deadline and allowance. Each retry/repair
-uses a distinct attempt ID under the same logical request ID. Successful results
-arriving within the budget remain available even when read later.
+`GPTRequest` selects an interactive profile by default. Use
+`workload="background"` for background work. Pass an explicit
+`retry_budget=RequestBudget(...)` when repair calls or downstream work must share
+a deadline and allowance. Each retry or repair uses a distinct attempt ID under
+the same logical request ID. Successful results arriving within the budget remain
+available even when read later.
 
 `RequestFailure` preserves `phase`, `reason`, `retryable`, `retry_after`, `timings`,
 `deployment`, `request_id`, and `attempt_id`. Assignment and model failures are
@@ -109,15 +110,15 @@ Budgeted `GPTRequest.make()` performs the explicit caller-side retries; Requesto
 executes one provider attempt with SDK retries disabled. Automatic JSON repair is
 disabled in this mode. Callers can deliberately request a correction using the
 same `GPTRequest`/budget; that correction consumes the same allowance. A
-nonblocking `on_retry(failure)` callback can enqueue NDU's retry filler before the
-next model attempt. It must not perform network delivery synchronously.
+nonblocking `on_retry(failure)` callback can notify the caller before the next
+model attempt. It must not perform network delivery synchronously.
 
 Related local calls created with `RequestBudget.fork_request()` share one atomic
 attempt counter and the original total deadline. A child's priority profile may
 tighten, but cannot expand, the parent's attempt allowance. Forwarded budgets
 include attempts consumed by these children. A retry is reserved before its
-callback is notified, so an exhausted allowance cannot schedule a filler for an
-unallocated attempt. An explicitly supplied budget determines request priority.
+callback is notified, so an exhausted allowance does not trigger a callback for
+an unallocated attempt. An explicitly supplied budget determines request priority.
 If a competing call takes the final retry slot, the original classified failure
 is propagated unchanged. If reservation instead fails because the total deadline
 expired, the total failure retains the original attempt/deployment/timing context
@@ -135,12 +136,8 @@ trailing usage-only chunks cannot erase the finish reason.
 An optional `on_usage(chunk)` observer receives the latest available usage chunk
 once when an attempt finishes, including failed or text-free attempts. This is a
 local capture callback, independent of text forwarding and first-content progress.
-Streamer and Ingestion finalize their existing token-reporting policy once per
-attempt from that captured usage. Report-start failures are logged separately and
-must not restart a model call or replace its completion failure. Missing usage
-does not authorize inventing a new token count; existing success fallbacks remain.
 
-### Wire protocol and migration
+### Wire protocol compatibility
 
 Budgeted Requestor payloads include top-level `gpt_budget` (version 1, absolute
 `deadline_unix_ms`, phase limits, priority/workload, request/attempt IDs) and
@@ -153,10 +150,3 @@ Only durations are compared using monotonic clocks locally. The forwarded absolu
 deadline prevents a new service from restarting the total budget; hosts need
 synchronized wall clocks. Configure a total budget with room for assignment,
 provider attempts, bounded rate waits and transport/response overhead.
-
-Release the updated Tala package first, upgrade Requestor and clients to that
-published version, validate the exact coordinated source in staging, then enable
-agreed profiles separately. This source change does not publish a package, update
-live settings or establish suitable production values. Existing pinned clients
-cannot enable this feature until that package upgrade. See each application's
-approved release workflow; the broker heartbeat experiment remains separate.

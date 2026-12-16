@@ -73,9 +73,9 @@ identify the component root when the legacy compiler does not provide a location
   retain their V1 meaning. A forced `findout` becomes explicit forgetting followed
   by the question, matching V1 compilation.
 - V1 `accommodate_without_feedback` becomes an explicit
-  `<accommodation feedback="…"/>` policy. That policy also carries the
-  feedbackless-accommodation interpretation-ranking preference in a supporting
-  runtime; it is not only an output-wording option.
+  `<accommodation feedback="…"/>` policy. A supporting runtime must read this
+  effective policy for both feedback and interpretation ranking to preserve V1
+  behavior; it is not only an output-wording option.
 - Unconfigured service references become explicit `unbound-service-operation`
   declarations with warnings. No endpoint or binding is invented.
 - `is_super_domain` is removed with a warning: the V1 compiler does not use it,
@@ -86,10 +86,9 @@ identify the component root when the legacy compiler does not provide a location
 
 ## Compatibility limits
 
-After reviewing the generated XML, Tala 31.20.0 or later can select it through
-ordinary package loaders with the explicit `ddd_xml` configuration setting; see
-[V2 package loading](ddd-v2-loading.md). Tala 31.19.0 does not provide this loader
-setting. The migrator never changes source selection automatically.
+After reviewing the generated XML, select it explicitly through the package
+loaders with the `ddd_xml` configuration setting; see [V2 package loading](ddd-v2-loading.md).
+The migrator never changes source selection automatically.
 
 Generated documents are checked using the V2 front end, ontology synthesizer,
 named-plan compiler, and service-interface compiler in the installed Tala
@@ -99,14 +98,6 @@ jumps, and question options outside the bounded V2 compiler profile.
 
 Successful compilation is not proof of dialogue equivalence. Run the generated
 document through the application's unchanged dialogue tests before adoption.
-Preserve V1 sources for comparison and rollback. The converter does not change
-V1 loading or update the package configuration; `ddd_xml` selection is an
-explicit adoption step. It also does not verify a remote runtime version. Use a
-runtime with matching V2 compilation and execution capabilities.
-
-The policy consolidation and migration command are introduced in Tala 31.19.0;
-they are not included in 31.18.0. The V2 compiler rejects
-`accommodate-without-feedback`. Use the updated compiler/model with a runtime
-that reads the effective policy for both
-feedback and interpretation ranking; replacing the attribute while retaining an
-older runtime is not sufficient to preserve behavior.
+Preserve V1 sources for comparison and rollback. The converter does not verify a
+remote runtime version. Use a runtime with matching V2 compilation and execution
+capabilities.
