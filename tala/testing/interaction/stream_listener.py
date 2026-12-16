@@ -13,6 +13,7 @@ STREAM_COMPLETION_TIMEOUT = 10.0
 STREAM_SHUTDOWN_TIMEOUT = 1.0
 STREAM_START_TIMEOUT = STREAM_CONNECT_TIMEOUT + STREAM_READ_TIMEOUT + STREAM_SHUTDOWN_TIMEOUT
 STREAM_READ_TIMEOUT_SETTING = "SSE_STREAM_READ_TIMEOUT_SECONDS"
+OBSERVED_EVENTS = {"INIT", "OUTPUT_CONTROL", "STREAMING_CHUNK", "STREAMING_DONE"}
 
 
 def configured_stream_read_timeout():
@@ -44,6 +45,8 @@ class StreamListener(threading.Thread):
         self.current_data = None
         self.current_event = None
         self.stream_started = threading.Event()
+        self._subscription_ready = threading.Event()
+        self._received_init = False
         self._please_stop = threading.Event()
         self._stopped = threading.Event()
         self._session_id = session_id
@@ -53,6 +56,7 @@ class StreamListener(threading.Thread):
         self._read_timeout = configured_stream_read_timeout()
         self._start_timeout = STREAM_CONNECT_TIMEOUT + self._read_timeout + STREAM_SHUTDOWN_TIMEOUT
         self._streamed_messages = []
+        self._observed_events = []
         self._response = None
         self._stream_error = None
         self._stream_error_is_timeout = False
@@ -87,6 +91,7 @@ class StreamListener(threading.Thread):
         finally:
             # Wake startup waiters when connection establishment fails as well.
             self.stream_started.set()
+            self._subscription_ready.set()
             self._response = None
             self._stopped.set()
             self._logger.info(
@@ -102,6 +107,13 @@ class StreamListener(threading.Thread):
                 f"Timed out after {timeout:g}s waiting for the SSE connection for session {self._session_id}"
             )
         self._raise_stream_error()
+
+    def wait_until_subscribed(self):
+        if not self._subscription_ready.wait(self._start_timeout):
+            raise StreamListenerTimeoutError(f"Timed out waiting for SSE INIT for session {self._session_id}")
+        self._raise_stream_error()
+        if not self._received_init:
+            raise StreamListenerError(f"The SSE connection closed before INIT for session {self._session_id}")
 
     def _wait_for_completion(self):
         if not self._stopped.wait(STREAM_COMPLETION_TIMEOUT):
@@ -128,28 +140,20 @@ class StreamListener(threading.Thread):
         raise StreamListenerError(f"The SSE request failed for session {self._session_id}") from self._stream_error
 
     def process_line(self, line):
-        def is_event():
-            return line.startswith("event: ")
-
-        def is_data():
-            return line.startswith("data: ")
-
-        def extract_event():
-            return line[len("event: "):]
-
-        def extract_data():
-            return line[len("data: "):]
-
-        self._logger.info("stream listener processing line", line=line)
-        if is_event():
-            self.current_event = extract_event()
-        if is_data() and self.current_event:
-            self.current_data = extract_data()
+        if line.startswith("event: "):
+            event = line[len("event: "):]
+            self.current_event = event if event in OBSERVED_EVENTS else None
+        elif line.startswith("data: ") and self.current_event:
+            self.current_data = line[len("data: "):] if self.current_event == "STREAMING_CHUNK" else None
             self.create_event_and_store()
 
     def create_event_and_store(self):
+        self._observed_events.append((self.current_event, time.monotonic(), self.current_data))
         event = None
-        if self.current_event == "STREAMING_DONE":
+        if self.current_event == "INIT":
+            self._received_init = True
+            self._subscription_ready.set()
+        elif self.current_event == "STREAMING_DONE":
             event = {"event": self.current_event}
             self._streaming_ended = time.time()
             self.please_stop()
@@ -176,6 +180,10 @@ class StreamListener(threading.Thread):
     def payload(self):
         self._wait_for_completion()
         return self._streamed_messages
+
+    @property
+    def events(self):
+        return list(self._observed_events)
 
     @property
     def system_utterance(self):
