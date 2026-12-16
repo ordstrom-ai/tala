@@ -3,6 +3,8 @@ This changelog is curated and focuses on major changes. For the full historical
 record before 12.0.0, see CHANGELOG.legacy.md.
 
 ## Unreleased
+- Interaction Tester: pass test-case start-session options and optionally record
+  SSE event order and time from speech finalization to useful response text.
 - DDD V2: declare single-valued predicates whose current answers an application
   may roll back when aborting a plan. Dialogue runtimes decide and execute the
   rollback; ordinary shared answers remain available to other plans until then.

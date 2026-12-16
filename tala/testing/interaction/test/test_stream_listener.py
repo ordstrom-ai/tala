@@ -12,9 +12,10 @@ logger = structlog.get_logger("test-logger")
 
 
 class ControlledStreamResponse:
-    def __init__(self, send_initial_chunk, send_completion):
+    def __init__(self, send_initial_chunk, send_completion, *, send_init=False):
         self._send_initial_chunk = send_initial_chunk
         self._send_completion = send_completion
+        self._send_init = send_init
         self.release_producer = threading.Event()
         self.iteration_started = threading.Event()
         self.closed = threading.Event()
@@ -34,6 +35,10 @@ class ControlledStreamResponse:
             yield b"event: STREAMING_CHUNK"
             yield b"data: Partial "
         self.release_producer.wait(2)
+        if self._send_init:
+            yield b"event: INIT"
+            yield b"data: test-session"
+            yield b""
         if self._send_completion:
             yield b"event: STREAMING_CHUNK"
             yield b"data: delayed menu."
@@ -94,6 +99,69 @@ class TestStreamListener:
 
     def then_chunk_available(self, expected_chunk):
         assert expected_chunk in self._listener._streamed_messages
+
+    def test_control_payload_is_not_retained_or_logged(self):
+        self.given_a_listener_for_control_and_text()
+
+        self.when_it_receives_a_control_frame_followed_by_text()
+
+        self.then_only_text_is_retained_and_control_order_is_observable()
+
+    def given_a_listener_for_control_and_text(self):
+        self._logger = Mock()
+        self._listener = StreamListener("some-url", "some-session-id", self._logger)
+
+    def when_it_receives_a_control_frame_followed_by_text(self):
+        for line in (
+            "event: INIT", "data: some-session-id", "", "event: OUTPUT_CONTROL",
+            'data: {"token":', 'data: "sensitive-control-value"}', "",
+            "event: STREAMING_CHUNK", "data: Useful text.", "",
+        ):
+            self._listener.process_line(line)
+
+    def then_only_text_is_retained_and_control_order_is_observable(self):
+        assert "sensitive-control-value" not in str(self._logger.mock_calls)
+        assert "sensitive-control-value" not in str(vars(self._listener))
+        assert [(event, text) for event, _, text in self._listener.events] == [
+            ("INIT", None), ("OUTPUT_CONTROL", None), ("STREAMING_CHUNK", "Useful text."),
+        ]
+        assert self._listener._streamed_messages == [{"event": "STREAMING_CHUNK", "data": "Useful text."}]
+
+
+class TestStreamSubscription:
+    def test_response_headers_do_not_confirm_subscription_before_init(self, monkeypatch):
+        self.given_a_response_with_immediate_headers_and_delayed_init(monkeypatch)
+
+        self.when_the_listener_waits_for_subscription()
+
+        self.then_only_init_confirms_the_subscription()
+
+    def given_a_response_with_immediate_headers_and_delayed_init(self, monkeypatch):
+        # Replace the broker's HTTP response to control delivery; this does not test the broker itself.
+        self._response = ControlledStreamResponse(send_initial_chunk=False, send_completion=False, send_init=True)
+        monkeypatch.setattr(stream_listener.requests, "get", Mock(return_value=self._response))
+        self._listener = StreamListener("https://example.invalid/events", "test-session", logger)
+        self._subscription_ready = ObservableEvent()
+        self._listener._subscription_ready = self._subscription_ready
+
+    def when_the_listener_waits_for_subscription(self):
+        self._listener.start()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            try:
+                self._listener.wait_until_started(timeout=1)
+                subscribed = pool.submit(self._listener.wait_until_subscribed)
+                self._waited_for_init = self._subscription_ready.wait_started.wait(1)
+                self._was_subscribed_before_init = subscribed.done()
+                self._response.release_producer.set()
+                subscribed.result(timeout=1)
+            finally:
+                self._listener.stop()
+
+    def then_only_init_confirms_the_subscription(self):
+        assert self._waited_for_init
+        assert not self._was_subscribed_before_init
+        assert [event for event, _, _ in self._listener.events] == ["INIT"]
+        assert not self._listener.is_alive()
 
 
 class TestStreamListenerCompletion:

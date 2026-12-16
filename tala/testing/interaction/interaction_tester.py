@@ -4,10 +4,11 @@ import re
 import json
 from itertools import tee
 import warnings
-import requests
 import time
+from time import monotonic
 import traceback
 
+import requests
 import structlog
 
 from tala.model.interpretation import Interpretation
@@ -53,6 +54,7 @@ logger = structlog.get_logger(__name__)
 log_level = getenv("LOG_LEVEL", "INFO")
 configure_stdout_logging(log_level)
 REQUEST_TIMEOUT_SECONDS = getenv("TDM_REQUEST_TIMEOUT_SECONDS", "120")
+MAX_INTERIM_HOLD_SECONDS = 10.0
 
 REDACTED_LOG_FIELDS = {
     "ndu",
@@ -104,6 +106,71 @@ class ZeroDivisionWarning(UserWarning):
     pass
 
 
+def _read_options(options, name):
+    try:
+        return dict(options.items())
+    except (AttributeError, TypeError, ValueError) as error:
+        raise InteractionTesterException(f"{name} must be a mapping.") from error
+
+
+class _SSEObservation:
+    def __init__(self, options, entry_index):
+        options = _read_options(options, "sse_observation")
+        if set(options) - {"interim_hold_seconds", "useful_text_markers"}:
+            raise InteractionTesterException("Unsupported sse_observation options.")
+        self.interim_hold_seconds = self._read_hold_seconds(options.get("interim_hold_seconds", 0))
+        self._markers = self._read_markers(options.get("useful_text_markers"))
+        self._entry_index = entry_index
+        self.finalization_started = None
+
+    @staticmethod
+    def _read_hold_seconds(value):
+        message = f"interim_hold_seconds must be between 0 and {MAX_INTERIM_HOLD_SECONDS:g}."
+        try:
+            seconds = float(value)
+        except (OverflowError, TypeError, ValueError) as error:
+            raise InteractionTesterException(message) from error
+        if not 0 <= seconds <= MAX_INTERIM_HOLD_SECONDS:
+            raise InteractionTesterException(message)
+        return seconds
+
+    @staticmethod
+    def _read_markers(values):
+        if values is None:
+            return []
+        try:
+            markers = [value.casefold().strip() for value in values + []]
+        except (AttributeError, TypeError) as error:
+            raise InteractionTesterException("useful_text_markers must be a list of non-empty strings.") from error
+        if not markers or not all(markers):
+            raise InteractionTesterException("useful_text_markers must be a list of non-empty strings.")
+        return markers
+
+    def summarize(self, events):
+        return {
+            "entry_index": self._entry_index,
+            "events": [
+                {"event": name, "seconds_from_finalization": self._relative_time(received_at)}
+                for name, received_at, _ in events
+            ],
+            "first_useful_text_seconds": self._first_useful_text_seconds(events),
+        }
+
+    def _relative_time(self, received_at):
+        if self.finalization_started is not None:
+            return received_at - self.finalization_started
+        return None
+
+    def _first_useful_text_seconds(self, events):
+        text = ""
+        for name, received_at, content in events:
+            if name == "STREAMING_CHUNK":
+                text += content.casefold()
+                if any(marker in text for marker in self._markers) or (not self._markers and text.strip()):
+                    return self._relative_time(received_at)
+        return None
+
+
 class OutputBuffer:
     def __init__(self):
         self._content_lines = []
@@ -132,7 +199,9 @@ class InteractionTester:
             self._session_data.update(offer)
         self._session_data["neural"] = self._neural
         with self._progress.request("start_session"):
-            if self._incremental_input:
+            if self._start_session_options:
+                self._latest_response = self._start_session_with_options()
+            elif self._incremental_input:
                 self._latest_response = self._client.start_session(
                     self._session_data, request_id=str(uuid.uuid4()), incremental_input=True
                 )
@@ -140,6 +209,17 @@ class InteractionTester:
                 self._latest_response = self._client.start_session(self._session_data)
             self._update_session_data()
         logger.info("starting session", session_id=self._session_id)
+
+    def _start_session_with_options(self):
+        options = dict(self._start_session_options)
+        if self._incremental_input:
+            options["incremental_input"] = True
+        return self._client.make_request({
+            "version": TDM_PROTOCOL_VERSION,
+            "request_id": str(uuid.uuid4()),
+            "session": self._session_data,
+            "request": {"start_session": options},
+        })
 
     def _initialize_session_object(self):
         self._session_data = {"device_id": self._device_id, "session_id": self._session_id}
@@ -221,7 +301,10 @@ class InteractionTester:
         self._output_buffer = OutputBuffer()
         self._ddd_name = testcase["target_ddd"]
         self._neural = testcase.get("neural")
-        self._incremental_input = testcase.get("incremental_input", False) is True
+        self._start_session_options = _read_options(testcase.get("start_session_options", {}), "start_session_options")
+        self._incremental_input = self._start_session_options.get(
+            "incremental_input", testcase.get("incremental_input", False)
+        ) is True
         self._start_date = {time.asctime()}
         url = self._patch_url_with_port(testcase["url"])
         self._client = TDMClient(url)
@@ -237,6 +320,7 @@ class InteractionTester:
         self._stream_end_times = []
         self._silent_stream_skip_count = 0
         self._incremental_event_history = []
+        self._sse_observations = []
 
     def _start_stream_listener(self):
         if self._use_streaming:
@@ -326,7 +410,10 @@ class InteractionTester:
         elif INCREMENTAL_SPEECH_CONTENT in user_entry:
             revisions = self._create_incremental_hypotheses(user_entry[INCREMENTAL_SPEECH_CONTENT])
             self._buffer_output(f"U> {revisions[-1][0].utterance}")
-            self._request_incremental_speech_input(revisions)
+            if "sse_observation" in user_entry:
+                self._observe_incremental_speech_input(revisions, user_entry["sse_observation"])
+            else:
+                self._request_incremental_speech_input(revisions)
         elif SPEECH_CONTENT in user_entry:
             utterance = user_entry.get(SPEECH_CONTENT)
             self._buffer_output(f"U> {utterance}")
@@ -406,9 +493,10 @@ class InteractionTester:
     def _request_speech_input(self, utterance):
         return self._request_speech_hypotheses([InputHypothesis(utterance, 1.0)])
 
-    def _request_speech_hypotheses(self, hypotheses):
+    def _request_speech_hypotheses(self, hypotheses, *, already_subscribed=False):
         with self._progress.request("speech_input"):
-            self._start_stream_listener()
+            if not already_subscribed:
+                self._start_stream_listener()
             self._request_times.append(time.time())
             try:
                 self._latest_response = self._client.request_speech_input(hypotheses, self._session_data)
@@ -433,7 +521,20 @@ class InteractionTester:
             raise InteractionTesterException("Every incremental speech revision needs at least one hypothesis.")
         return revisions
 
-    def _request_incremental_speech_input(self, revisions):
+    def _observe_incremental_speech_input(self, revisions, options):
+        if not self._use_streaming:
+            raise InteractionTesterException("An SSE observation requires streaming output.")
+        observation = _SSEObservation(options, self._current_entry_index)
+        self._start_stream_listener()
+        listener = self._stream_listener_thread
+        try:
+            listener.wait_until_subscribed()
+            self._request_incremental_speech_input(revisions, observation=observation)
+        finally:
+            self._stop_stream_listener()
+            self._sse_observations.append(observation.summarize(listener.events))
+
+    def _request_incremental_speech_input(self, revisions, *, observation=None):
         if not self._incremental_input:
             raise InteractionTesterException("Incremental speech requires incremental_input=true for this test case.")
         incremental_client = IncrementalTDMClient(self._client)
@@ -442,8 +543,12 @@ class InteractionTester:
                 with self._progress.request("utterance_hypotheses_updated"):
                     incremental_client.submit_hypotheses(interim_hypotheses, self._session_data)
                     self._use_session_data(incremental_client.session)
+                if observation is not None and observation.interim_hold_seconds:
+                    time.sleep(observation.interim_hold_seconds)
 
             with self._progress.request("utterance_finalized"):
+                if observation is not None:
+                    observation.finalization_started = monotonic()
                 incremental_client.finalize_utterance(revisions[-1], self._session_data)
                 self._use_session_data(incremental_client.session)
         finally:
@@ -451,7 +556,7 @@ class InteractionTester:
             if incremental_client.session is not None:
                 self._use_session_data(incremental_client.session)
 
-        self._request_speech_hypotheses(revisions[-1])
+        self._request_speech_hypotheses(revisions[-1], already_subscribed=observation is not None)
 
     def _update_session_data(self):
         try:
@@ -828,6 +933,8 @@ class InteractionTester:
 
         if self._incremental_event_history:
             response["incremental_event_history"] = copy.deepcopy(self._incremental_event_history)
+        if self._sse_observations:
+            response["sse_observations"] = self._sse_observations
 
         response["start_time"] = self._start_time
         response["running_time"] = self._end_time - self._start_time

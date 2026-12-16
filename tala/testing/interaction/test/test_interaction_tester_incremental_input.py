@@ -196,6 +196,81 @@ class TestInteractionTesterIncrementalInput:
         assert self.client.calls == ["start_session", "natural_language_input"]
         assert "incremental_event_history" not in self.response
 
+    def test_observed_turn_subscribes_before_interim_input_and_times_useful_text_from_finalization(self, monkeypatch):
+        self.given_a_fake_tdm_endpoint_and_stream_listener(monkeypatch)
+        self.given_a_case_with_start_options_and_an_sse_observation(monkeypatch)
+
+        self.when_the_scripted_dialogue_runs()
+
+        self.then_start_options_and_the_observed_turn_are_reported()
+
+    def given_a_case_with_start_options_and_an_sse_observation(self, monkeypatch):
+        self.testcase["start_session_options"] = {"preview": True}
+        self.testcase["interaction"][1]["sse_observation"] = {
+            "interim_hold_seconds": 1.5,
+            "useful_text_markers": ["streamed answer"],
+        }
+        self.held_seconds = []
+
+        def record_subscription(listener):
+            self.client.calls.append("subscribe")
+
+        def record_final_response(listener):
+            # Replace the listener-to-runner handoff to test case execution and timing, not broker delivery.
+            listener.events = [
+                ("INIT", 9.9, None), ("OUTPUT_CONTROL", 12.3, None),
+                ("STREAMING_CHUNK", 12.4, "A streamed "), ("STREAMING_CHUNK", 12.6, "answer."),
+                ("STREAMING_DONE", 12.7, None),
+            ]
+            listener.streaming_started = time.time()
+            listener.streaming_ended = listener.streaming_started
+            return "A streamed answer."
+
+        monkeypatch.setattr(interaction_tester_module, "monotonic", lambda: 12.0)
+        monkeypatch.setattr(interaction_tester_module.time, "sleep", self.held_seconds.append)
+        monkeypatch.setattr(FakeStreamListener, "wait_until_subscribed", record_subscription, raising=False)
+        monkeypatch.setattr(FakeStreamListener, "system_utterance", property(record_final_response))
+
+    def then_start_options_and_the_observed_turn_are_reported(self):
+        self.then_start_options_and_sse_timing_are_reported()
+        assert self.client.calls == [
+            "start_session", "subscribe", "input.utterance.hypotheses.updated", "input.utterance.finalized",
+            "natural_language_input",
+        ]
+        assert self.held_seconds == [1.5]
+
+    def then_start_options_and_sse_timing_are_reported(self):
+        assert self.client.start_options == {"preview": True, "incremental_input": True}
+        assert self.client.start_request_id
+        assert self.response["success"] is True
+        assert len(self.listeners) == 1
+        observation, = self.response["sse_observations"]
+        assert observation["entry_index"] == 1
+        assert [event["event"] for event in observation["events"]] == [
+            "INIT", "OUTPUT_CONTROL", "STREAMING_CHUNK", "STREAMING_CHUNK", "STREAMING_DONE",
+        ]
+        assert observation["events"][0]["seconds_from_finalization"] < 0
+        assert round(observation["first_useful_text_seconds"], 3) == 0.6
+        assert "streamed answer" not in str(observation)
+
+    def test_observed_final_only_turn_uses_the_same_session_options_without_interim_input(self, monkeypatch):
+        self.given_a_fake_tdm_endpoint_and_stream_listener(monkeypatch)
+        self.given_a_case_with_start_options_and_an_sse_observation(monkeypatch)
+        self.given_only_the_final_speech_revision()
+
+        self.when_the_scripted_dialogue_runs()
+
+        self.then_start_options_and_sse_timing_are_reported()
+        self.then_finalization_is_observed_without_an_interim_request_or_hold()
+
+    def given_only_the_final_speech_revision(self):
+        revisions = self.testcase["interaction"][1]["incremental_speech_content"]
+        del revisions[:-1]
+
+    def then_finalization_is_observed_without_an_interim_request_or_hold(self):
+        assert self.client.calls == ["start_session", "subscribe", "input.utterance.finalized", "natural_language_input"]
+        assert self.held_seconds == []
+
 
 class FakeInteractionTDMClient:
     def __init__(self):
@@ -204,6 +279,12 @@ class FakeInteractionTDMClient:
         self.calls = []
 
     def make_request(self, request):
+        if "start_session" in request["request"]:
+            self.start_options = deepcopy(request["request"]["start_session"])
+            return self.start_session(
+                request["session"], request_id=request["request_id"],
+                incremental_input=self.start_options.get("incremental_input", False),
+            )
         self.event_requests.append(deepcopy(request))
         event = request["request"]["utterance_event"]
         self.calls.append(event["event_type"])
